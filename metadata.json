@@ -1,0 +1,6 @@
+{
+  "name": "StreamTube",
+  "description": "YouTube-style video & Shorts platform with YouTube link publishing, embedded playback, Star tips, and creator earnings (PKR 20 per 1,000 views) with JazzCash, NayaPay, SadaPay, and card payouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

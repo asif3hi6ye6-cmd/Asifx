@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, playback preferences, and creator earnings balances.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Display name of the user." },
+        "handle": { "type": "string", "description": "Unique creator handle starting with @." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL." },
+        "bio": { "type": "string", "description": "Channel bio text." },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Urdu"] },
+        "preferredQuality": { "type": "string", "enum": ["Auto", "8K", "4K", "4K (2160p)", "2K (1440p)", "1080p", "720p", "480p"] },
+        "autoplayEnabled": { "type": "boolean" },
+        "dataSaverEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "withdrawnPkr": { "type": "number", "description": "Total PKR already withdrawn." },
+        "bonusStarsPkr": { "type": "number", "description": "Bonus PKR earned from Star tips." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "handle",
+        "preferredLanguage",
+        "preferredQuality",
+        "autoplayEnabled",
+        "dataSaverEnabled",
+        "notificationsEnabled",
+        "withdrawnPkr",
+        "bonusStarsPkr",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChannelProfile": {
+      "title": "ChannelProfile",
+      "description": "Public creator channel metadata displayed on feeds and channel pages.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "subscribersCount": { "type": "integer" },
+        "videosCount": { "type": "integer" },
+        "publicChannel": { "type": "boolean" },
+        "youtubeChannelUrl": { "type": "string" },
+        "youtubeChannelId": { "type": "string" },
+        "lastSyncedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "handle",
+        "subscribersCount",
+        "videosCount",
+        "publicChannel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoPost": {
+      "title": "VideoPost",
+      "description": "Published YouTube video or Short link with embedded playback ID and monetization view counters.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "channelHandle": { "type": "string" },
+        "channelAvatarUrl": { "type": "string" },
+        "youtubeUrl": { "type": "string" },
+        "youtubeVideoId": { "type": "string" },
+        "youtubeChannelId": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "durationText": { "type": "string" },
+        "creatorAdUrl": { "type": "string" },
+        "creatorAdTitle": { "type": "string" },
+        "videoType": { "type": "string", "enum": ["VIDEO", "SHORT", "LIVE"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "viewsCount": { "type": "integer" },
+        "shortViewsCount": { "type": "integer" },
+        "longFullViewsCount": { "type": "integer" },
+        "longHalfViewsCount": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "dislikesCount": { "type": "integer" },
+        "starsCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "channelId",
+        "channelName",
+        "channelHandle",
+        "youtubeUrl",
+        "youtubeVideoId",
+        "thumbnailUrl",
+        "title",
+        "category",
+        "durationText",
+        "videoType",
+        "visibility",
+        "viewsCount",
+        "likesCount",
+        "dislikesCount",
+        "starsCount",
+        "commentsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeviceViewRecord": {
+      "title": "DeviceViewRecord",
+      "description": "Unique per-device view record enforcing 1 monetized in-app view per device per video.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "viewerUid": { "type": "string" },
+        "videoType": { "type": "string", "enum": ["VIDEO", "SHORT", "LIVE"] },
+        "watchTier": { "type": "string", "enum": ["SHORT", "HALF", "FULL"] },
+        "watchedPercent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "deviceId", "viewerUid", "videoType", "watchTier", "watchedPercent", "createdAt", "updatedAt"]
+    },
+    "VideoComment": {
+      "title": "VideoComment",
+      "description": "User comment on a published video.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "userId", "authorName", "text", "likesCount", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Creator community text or link post shown on channel Posts tab.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "channelAvatarUrl": { "type": "string" },
+        "content": { "type": "string" },
+        "linkedYoutubeUrl": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "channelName", "content", "visibility", "likesCount", "createdAt"]
+    },
+    "UserLibraryEntry": {
+      "title": "UserLibraryEntry",
+      "description": "User-scoped library entry for history, liked, disliked, starred, watch later, saved, and subscriptions.",
+      "type": "object",
+      "properties": {
+        "entryType": {
+          "type": "string",
+          "enum": ["HISTORY", "LIKED", "DISLIKED", "STARRED", "WATCH_LATER", "SAVED", "SUBSCRIPTION"]
+        },
+        "targetId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryType", "targetId", "createdAt", "updatedAt"]
+    },
+    "PayoutMethod": {
+      "title": "PayoutMethod",
+      "description": "Linked payout method for JazzCash, NayaPay, SadaPay, or Debit/Credit Card up to $100.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["JAZZCASH", "NAYAPAY", "SADAPAY", "CARD"] },
+        "accountTitle": { "type": "string" },
+        "accountIdentifier": { "type": "string" },
+        "cardBrand": { "type": "string" },
+        "maxUsdLimit": { "type": "number" },
+        "primaryMethod": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "provider",
+        "accountTitle",
+        "accountIdentifier",
+        "maxUsdLimit",
+        "primaryMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "Creator earnings withdrawal request.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["JAZZCASH", "NAYAPAY", "SADAPAY", "CARD"] },
+        "accountSummary": { "type": "string" },
+        "amountPkr": { "type": "number" },
+        "amountUsd": { "type": "number" },
+        "viewsClaimed": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PROCESSING", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "provider",
+        "accountSummary",
+        "amountPkr",
+        "amountUsd",
+        "viewsClaimed",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and earnings preferences."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/ChannelProfile" },
+      "description": "Public creator channels."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoPost" },
+      "description": "Published YouTube video links."
+    },
+    "/videos/{videoId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/VideoComment" },
+      "description": "Comments on a published video."
+    },
+    "/videos/{videoId}/device_views/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceViewRecord" },
+      "description": "Unique per-device in-app view records enforcing anti-self-view and 1-view-per-device deduplication."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public creator community posts."
+    },
+    "/users/{userId}/library/{entryId}": {
+      "schema": { "$ref": "#/entities/UserLibraryEntry" },
+      "description": "Private user library entries (history, likes, stars, watch later, saved, subscriptions)."
+    },
+    "/users/{userId}/payout_methods/{methodId}": {
+      "schema": { "$ref": "#/entities/PayoutMethod" },
+      "description": "User payout accounts (JazzCash, NayaPay, SadaPay, Card up to $100)."
+    },
+    "/users/{userId}/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "User withdrawal requests."
+    }
+  }
+}
