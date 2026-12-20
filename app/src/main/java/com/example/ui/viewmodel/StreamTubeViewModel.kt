@@ -70,7 +70,7 @@ enum class MainTab(val label: String) {
     HOME("Home"),
     SHORTS("Shorts"),
     PUBLISH("Publish"),
-    LIVE_TV("Live TV"),
+    LIVE_TV("Downloads"),
     YOU("You"),
 }
 
@@ -183,7 +183,7 @@ class StreamTubeViewModel(
     private val _activeTvChannel = MutableStateFlow<TvChannelItem?>(null)
     val activeTvChannel: StateFlow<TvChannelItem?> = _activeTvChannel.asStateFlow()
 
-    private val _liveIptvChannels = MutableStateFlow<List<TvChannelItem>>(TvChannelCatalog.initialPlayableFeaturedChannels())
+    private val _liveIptvChannels = MutableStateFlow<List<TvChannelItem>>(emptyList())
     val liveIptvChannelsFlow: StateFlow<List<TvChannelItem>> = _liveIptvChannels.asStateFlow()
 
     private val _isLoadingIptv = MutableStateFlow(false)
@@ -248,13 +248,14 @@ class StreamTubeViewModel(
         if (matched != null) return matched
 
         return if (parsedYt != null) {
+            val cachedTitle = YouTubeMetadataFetcher.getCachedTitle(parsedYt.videoId)
             VideoPost(
                 id = "inapp_${parsedYt.videoId}",
                 channelName = "YouTube",
                 youtubeUrl = parsedYt.canonicalUrl,
                 youtubeVideoId = parsedYt.videoId,
                 thumbnailUrl = parsedYt.thumbnailUrl,
-                title = if (parsedYt.isShortsUrl) "YouTube Short" else "YouTube Video",
+                title = cachedTitle ?: if (parsedYt.isShortsUrl) "YouTube Short" else "YouTube Video",
                 category = "General",
                 durationText = "",
                 videoType = if (parsedYt.isShortsUrl) VideoType.SHORT.name else VideoType.VIDEO.name,
@@ -322,9 +323,6 @@ class StreamTubeViewModel(
                         .onSuccess { profileInitialized = true }
                 }
                 syncAllLinkedYouTubeChannels(force = false)
-                if (_liveIptvChannels.value.size <= TvChannelCatalog.ALL_CURATED_FEATURED_CHANNELS.size) {
-                    refreshLiveIptvChannels(forceRefresh = true)
-                }
             }
             if (videosState.value is UiState.Error ||
                 channelsState.value is UiState.Error ||
@@ -386,6 +384,9 @@ class StreamTubeViewModel(
     private val _optimisticPublishedVideos = MutableStateFlow<List<VideoPost>>(emptyList())
     private val _durationOverrides = MutableStateFlow<Map<String, String>>(emptyMap())
     private val durationBackfillAttemptedIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val _titleOverrides = MutableStateFlow<Map<String, String>>(YouTubeMetadataFetcher.getAllCachedTitlesSnapshot())
+    val titleOverrides: StateFlow<Map<String, String>> = _titleOverrides.asStateFlow()
+    private val titleBackfillAttemptedIds = java.util.Collections.synchronizedSet(HashSet<String>())
     private val inFlightSubIds = java.util.Collections.synchronizedSet(HashSet<String>())
     private val inFlightLikeIds = java.util.Collections.synchronizedSet(HashSet<String>())
 
@@ -469,14 +470,8 @@ class StreamTubeViewModel(
             if (deletedTvIds.isNotEmpty()) {
                 _deletedTvChannelIds.update { cur -> if (cur.isEmpty()) deletedTvIds else cur + deletedTvIds }
             }
-            val effectiveDeleted = _deletedTvChannelIds.value
-            val cached = TvChannelCatalog.readCachedPakistanIptvChannels(appContext)
-                .filterNot { it.id in effectiveDeleted }
-            if (cached.isNotEmpty()) {
-                _liveIptvChannels.value = cached
-            } else if (effectiveDeleted.isNotEmpty()) {
-                _liveIptvChannels.update { cur -> cur.filterNot { it.id in effectiveDeleted } }
-            }
+            TvChannelCatalog.clearLegacyIptvCacheFiles(appContext)
+            _liveIptvChannels.value = emptyList()
         }
     }
 
@@ -493,96 +488,11 @@ class StreamTubeViewModel(
     }
 
     fun checkAllTvChannelsHealth(
-        explicitChannels: List<TvChannelItem>? = null,
-        forceRecheck: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") explicitChannels: List<TvChannelItem>? = null,
+        @Suppress("UNUSED_PARAMETER") forceRecheck: Boolean = false,
     ) {
-        if (_activeVideoId.value != null || _activeTvChannel.value != null) return
-        val isLowRam = appContext?.let { com.example.DevicePerformanceTier.isLowRamDevice(it) } ?: false
-        if (!isOnline()) return
-
-        if (forceRecheck) {
-            _channelHealthMap.update { cur ->
-                cur.filterValues { it == ChannelStreamHealth.LIVE }
-            }
-        }
-
-        val deletedIdsSnapshot = _deletedTvChannelIds.value
-        val list = (explicitChannels ?: (customTvLinksFlow.value + _liveIptvChannels.value))
-            .asSequence()
-            .distinctBy { it.id }
-            .filterNot { it.id in deletedIdsSnapshot }
-            .toList()
-            .let { items ->
-                if (forceRecheck) {
-                    items
-                } else {
-                    items.filter { (_channelHealthMap.value[it.id] ?: ChannelStreamHealth.UNKNOWN) == ChannelStreamHealth.UNKNOWN }
-                }
-            }
-            .sortedBy { if (TvChannelCatalog.shouldUseExoPlayerForUrl(it, it.primaryStreamUrl)) 0 else 1 }
-        if (list.isEmpty()) return
-
-        val probeConcurrency = appContext?.let {
-            com.example.DevicePerformanceTier.channelProbeConcurrencyForTier(isLowRam)
-        }?.coerceAtLeast(3) ?: 4
-        val batchSize = if (isLowRam) 24 else 48
-
-        tvHealthProbeJob?.cancel()
-        tvHealthProbeJob = viewModelScope.launch(Dispatchers.IO + ioExceptionHandler) {
-            _isCheckingChannels.value = true
-            try {
-                val customIds = customTvLinksFlow.value.map { it.id }.toSet()
-                for (batch in list.chunked(batchSize)) {
-                    if (_activeVideoId.value != null || _activeTvChannel.value != null) break
-                    if (!isOnline()) break
-                    _channelHealthMap.update { cur ->
-                        val next = cur.toMutableMap()
-                        batch.forEach { ch ->
-                            if (next[ch.id] == null) {
-                                next[ch.id] = ChannelStreamHealth.CHECKING
-                            }
-                        }
-                        next
-                    }
-                    val results = TvChannelCatalog.probeAllChannelStreams(
-                        channels = batch,
-                        maxConcurrent = probeConcurrency,
-                    )
-                    _channelHealthMap.update { cur ->
-                        val merged = LinkedHashMap<String, ChannelStreamHealth>(minOf(cur.size + results.size, 1000))
-                        merged.putAll(cur)
-                        results.forEach { merged[it.channelId] = it.health }
-                        if (merged.size > 1000) {
-                            val keysToDrop = merged.keys.take(merged.size - 1000)
-                            keysToDrop.forEach { merged.remove(it) }
-                        }
-                        merged
-                    }
-                    _workingUrlSlotMap.update { cur ->
-                        val next = cur.toMutableMap()
-                        results.forEach { next[it.channelId] = it.workingUrlSlot }
-                        next
-                    }
-                    val hasAnyLiveProof = results.any { it.health == ChannelStreamHealth.LIVE } ||
-                        _channelHealthMap.value.values.any { it == ChannelStreamHealth.LIVE }
-                    if (!hasAnyLiveProof) {
-                        // Keep channels intact on weak networks; never wipe playlist entries from a probe glitch.
-                        _channelHealthMap.update { cur ->
-                            val next = cur.toMutableMap()
-                            results.forEach { r ->
-                                if (r.health == ChannelStreamHealth.OFFLINE && next[r.channelId] == ChannelStreamHealth.CHECKING) {
-                                    next[r.channelId] = ChannelStreamHealth.UNKNOWN
-                                }
-                            }
-                            next
-                        }
-                    }
-                    kotlinx.coroutines.delay(if (isLowRam) 220L else 120L)
-                }
-            } finally {
-                _isCheckingChannels.value = false
-            }
-        }
+        // Built-in IPTV channels removed for a lighter, smoother app.
+        pauseChannelHealthProbing()
     }
 
     private fun recordDeletedTvChannels(ids: Collection<String>) {
@@ -611,37 +521,9 @@ class StreamTubeViewModel(
         forceRefresh: Boolean,
         probeHealthOnSuccess: Boolean = false,
     ) {
-        if (_isLoadingIptv.value) return
-        if (!forceRefresh && _liveIptvChannels.value.isNotEmpty()) return
-        _isLoadingIptv.value = true
+        TvChannelCatalog.clearLegacyIptvCacheFiles(appContext)
+        _liveIptvChannels.value = emptyList()
         _iptvError.value = null
-        if (forceRefresh) {
-            _channelHealthMap.update { cur -> cur.filterValues { it == ChannelStreamHealth.LIVE } }
-        }
-        TvChannelCatalog.fetchPakistanIptvChannels(appContext)
-            .onSuccess { fetched ->
-                val deletedIds = _deletedTvChannelIds.value
-                val filteredFetched = fetched.filterNot { it.id in deletedIds }
-                _liveIptvChannels.value = filteredFetched
-                _iptvError.value = null
-                if (probeHealthOnSuccess) {
-                    checkAllTvChannelsHealth(customTvLinksFlow.value + filteredFetched)
-                }
-            }
-            .onFailure { err ->
-                val deletedIds = _deletedTvChannelIds.value
-                val cached = TvChannelCatalog.readCachedPakistanIptvChannels(appContext)
-                    .filterNot { it.id in deletedIds }
-                if (cached.size > _liveIptvChannels.value.size) {
-                    _liveIptvChannels.value = cached
-                    if (probeHealthOnSuccess) {
-                        checkAllTvChannelsHealth(customTvLinksFlow.value + cached)
-                    }
-                }
-                if (_liveIptvChannels.value.isEmpty()) {
-                    _iptvError.value = err.localizedMessage ?: "Could not load Live TV channels"
-                }
-            }
         _isLoadingIptv.value = false
     }
 
@@ -826,7 +708,7 @@ class StreamTubeViewModel(
                 publicFlow.combine(mineFlow) { pub, mine ->
                     _hasMoreRemoteVideos.value = pub.size >= limit && limit < publicFeedLimit
                     _isLoadingMoreVideos.value = false
-                    (mine + pub).distinctBy { it.id }
+                    com.example.data.model.deduplicateVideosByCanonicalLink(mine + pub)
                 }
             }
             .combine(localVideosFlow) { remoteList, localList ->
@@ -872,10 +754,41 @@ class StreamTubeViewModel(
                     }
                 }
             }
+            .combine(_titleOverrides) { list, titleMap ->
+                if (titleMap.isEmpty()) {
+                    list
+                } else {
+                    list.map { v ->
+                        if (YouTubeMetadataFetcher.isGenericPlaceholderTitle(v.title)) {
+                            val resolved = titleMap[v.id]
+                                ?.takeIf { !YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                                ?: titleMap[v.youtubeVideoId]
+                                    ?.takeIf { !YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                            if (resolved != null && resolved != v.title) v.copy(title = resolved) else v
+                        } else {
+                            v
+                        }
+                    }
+                }
+            }
             .combine(_optimisticPublishedVideos) { list, optimistic ->
-                val existingIds = list.asSequence().map { it.id }.toHashSet()
-                val pending = optimistic.filterNot { it.id in existingIds }
-                val combined = (pending + list).distinctBy { it.id }
+                val existingKeys = list.asSequence()
+                    .map {
+                        com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                            youtubeUrl = it.youtubeUrl,
+                            youtubeVideoId = it.youtubeVideoId,
+                            fallbackId = it.id,
+                        )
+                    }
+                    .toHashSet()
+                val pending = optimistic.filterNot { opt ->
+                    com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                        youtubeUrl = opt.youtubeUrl,
+                        youtubeVideoId = opt.youtubeVideoId,
+                        fallbackId = opt.id,
+                    ) in existingKeys
+                }
+                val combined = com.example.data.model.deduplicateVideosByCanonicalLink(pending + list)
                 latestRawVideosById = combined.associateBy { it.id }
                 val pinnedIds = optimistic.asSequence().map { it.id }.toHashSet()
                 combined to pinnedIds
@@ -1262,11 +1175,11 @@ class StreamTubeViewModel(
     private fun mergeUniqueVideos(remote: List<VideoPost>, local: List<VideoPost>): List<VideoPost> {
         val byKey = LinkedHashMap<String, VideoPost>()
         fun keyFor(v: VideoPost): String =
-            if (v.youtubeChannelId.isNotBlank() && v.youtubeVideoId.isNotBlank()) {
-                "${v.youtubeChannelId}_${v.youtubeVideoId}"
-            } else {
-                v.id
-            }
+            com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                youtubeUrl = v.youtubeUrl,
+                youtubeVideoId = v.youtubeVideoId,
+                fallbackId = v.id,
+            )
         for (v in local) {
             if (v.id.isNotBlank()) byKey[keyFor(v)] = v
         }
@@ -1277,7 +1190,13 @@ class StreamTubeViewModel(
             byKey[k] = if (prev == null) {
                 v
             } else {
+                val preservedTitle = when {
+                    !YouTubeMetadataFetcher.isGenericPlaceholderTitle(v.title) -> v.title
+                    !YouTubeMetadataFetcher.isGenericPlaceholderTitle(prev.title) -> prev.title
+                    else -> v.title.ifBlank { prev.title }
+                }
                 v.copy(
+                    title = preservedTitle,
                     viewsCount = maxOf(v.viewsCount, prev.viewsCount),
                     likesCount = maxOf(v.likesCount, prev.likesCount),
                     dislikesCount = maxOf(v.dislikesCount, prev.dislikesCount),
@@ -1387,6 +1306,7 @@ class StreamTubeViewModel(
         }
         _activeVideoId.value = video.id
         _activeCommentsVideoId.value = video.id
+        backfillMissingTitleIfNeeded(video)
         if (activeFirebaseUser == null) {
             linkedLocalStore?.recordGuestWatchHistory(video)
         } else {
@@ -1663,6 +1583,122 @@ class StreamTubeViewModel(
         }
     }
 
+    private var titleBackfillJob: Job? = null
+
+    fun reportResolvedVideoTitle(videoId: String, youtubeUrl: String, title: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || YouTubeMetadataFetcher.isGenericPlaceholderTitle(cleanTitle)) return
+        val ytId = YouTubeLinkParser.parse(youtubeUrl)?.videoId.orEmpty()
+        val cacheTarget = youtubeUrl.ifBlank { ytId }
+        if (cacheTarget.isNotBlank()) {
+            YouTubeMetadataFetcher.cacheResolvedTitle(cacheTarget, cleanTitle)
+        }
+        _titleOverrides.update { cur ->
+            val next = LinkedHashMap<String, String>(minOf(cur.size + 2, 600))
+            next.putAll(cur)
+            if (videoId.isNotBlank()) next[videoId] = cleanTitle
+            if (ytId.isNotBlank()) next[ytId] = cleanTitle
+            if (next.size > 600) {
+                next.keys.take(next.size - 600).forEach { next.remove(it) }
+            }
+            next
+        }
+        if (videoId.isNotBlank()) {
+            linkedLocalStore?.updateVideoTitle(videoId, cleanTitle)
+        }
+    }
+
+    fun backfillMissingTitlesStaggered(videos: List<VideoPost>) {
+        if (!isOnline()) return
+        val candidates = videos
+            .asSequence()
+            .filter {
+                it.id.isNotBlank() &&
+                    YouTubeMetadataFetcher.isGenericPlaceholderTitle(it.title) &&
+                    (YouTubeLinkParser.parse(it.youtubeUrl) != null || it.youtubeVideoId.length == 11)
+            }
+            .take(6)
+            .toList()
+        if (candidates.isEmpty()) return
+        if (titleBackfillJob?.isActive == true) return
+        titleBackfillJob = viewModelScope.launch(Dispatchers.IO + ioExceptionHandler) {
+            kotlinx.coroutines.delay(450L)
+            for (video in candidates) {
+                if (!isOnline()) break
+                val lookupKey = video.youtubeUrl.ifBlank { video.youtubeVideoId }
+                val cached = YouTubeMetadataFetcher.getCachedTitle(lookupKey)
+                if (cached != null) {
+                    applyResolvedTitle(video, cached)
+                    continue
+                }
+                val attemptKey = video.youtubeVideoId.ifBlank { video.id }
+                val shouldAttempt = synchronized(titleBackfillAttemptedIds) {
+                    if (titleBackfillAttemptedIds.size >= 600) {
+                        titleBackfillAttemptedIds.clear()
+                    }
+                    titleBackfillAttemptedIds.add(attemptKey)
+                }
+                if (!shouldAttempt) continue
+                val fetched = runCatching {
+                    YouTubeMetadataFetcher.fetchRealTitle(lookupKey, video.parsedType)
+                }.getOrNull()?.takeIf { !YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                if (fetched != null) {
+                    applyResolvedTitle(video, fetched)
+                }
+                kotlinx.coroutines.delay(250L)
+            }
+        }
+    }
+
+    private suspend fun applyResolvedTitle(video: VideoPost, resolvedTitle: String) {
+        val cleanTitle = resolvedTitle.trim()
+        if (YouTubeMetadataFetcher.isGenericPlaceholderTitle(cleanTitle)) return
+        val cacheTarget = video.youtubeUrl.ifBlank { video.youtubeVideoId }
+        if (cacheTarget.isNotBlank()) {
+            YouTubeMetadataFetcher.cacheResolvedTitle(cacheTarget, cleanTitle)
+        }
+        _titleOverrides.update { cur ->
+            val next = LinkedHashMap<String, String>(minOf(cur.size + 2, 600))
+            next.putAll(cur)
+            if (video.id.isNotBlank()) next[video.id] = cleanTitle
+            if (video.youtubeVideoId.isNotBlank()) next[video.youtubeVideoId] = cleanTitle
+            if (next.size > 600) {
+                next.keys.take(next.size - 600).forEach { next.remove(it) }
+            }
+            next
+        }
+        linkedLocalStore?.updateVideoTitle(video.id, cleanTitle)
+    }
+
+    fun backfillMissingTitleIfNeeded(video: VideoPost) {
+        if (video.id.isBlank() || !YouTubeMetadataFetcher.isGenericPlaceholderTitle(video.title)) return
+        val lookupKey = video.youtubeUrl.ifBlank { video.youtubeVideoId }
+        if (lookupKey.isBlank()) return
+        val cached = YouTubeMetadataFetcher.getCachedTitle(lookupKey)
+        if (cached != null) {
+            viewModelScope.launch(Dispatchers.IO + ioExceptionHandler) {
+                applyResolvedTitle(video, cached)
+            }
+            return
+        }
+        if (!isOnline()) return
+        if (YouTubeLinkParser.parse(video.youtubeUrl) == null && video.youtubeVideoId.length != 11) return
+        val attemptKey = video.youtubeVideoId.ifBlank { video.id }
+        synchronized(titleBackfillAttemptedIds) {
+            if (titleBackfillAttemptedIds.size >= 600) {
+                titleBackfillAttemptedIds.clear()
+            }
+            if (!titleBackfillAttemptedIds.add(attemptKey)) return
+        }
+        viewModelScope.launch(Dispatchers.IO + ioExceptionHandler) {
+            val fetched = runCatching {
+                YouTubeMetadataFetcher.fetchRealTitle(lookupKey, video.parsedType)
+            }.getOrNull()?.takeIf { !YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                ?: return@launch
+            applyResolvedTitle(video, fetched)
+        }
+    }
+
     fun publishVideo(
         youtubeUrl: String,
         title: String,
@@ -1775,7 +1811,33 @@ class StreamTubeViewModel(
                     fetchedMeta?.keywords.orEmpty()
                 }
 
-                val unifiedVideoId = "vid_${java.util.UUID.randomUUID().toString().replace("-", "").take(16)}"
+                val resolvedCanonicalKey = com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                    youtubeUrl = effectiveUrl,
+                    youtubeVideoId = safeMediaId,
+                )
+                val existingDuplicate = (
+                    _optimisticPublishedVideos.value +
+                        (videosState.value as? UiState.Success)?.data.orEmpty() +
+                        latestRawVideosById.values
+                    ).firstOrNull { existing ->
+                    com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                        youtubeUrl = existing.youtubeUrl,
+                        youtubeVideoId = existing.youtubeVideoId,
+                        fallbackId = existing.id,
+                    ) == resolvedCanonicalKey
+                }
+                if (existingDuplicate != null) {
+                    val dupMsg = "This link is already added! Only 1 link per video is allowed."
+                    _publishError.value = dupMsg
+                    _snackbarEvents.tryEmit(dupMsg)
+                    onPublished(existingDuplicate.id)
+                    return@launch
+                }
+
+                val unifiedVideoId = com.example.data.model.SocialMediaLinkHelper.canonicalVideoDocId(
+                    youtubeUrl = effectiveUrl,
+                    mediaId = safeMediaId,
+                )
                 val isGuest = activeFirebaseUser == null
                 val ownerKey = if (isGuest) LinkedChannelLocalStore.GUEST_OWNER_ID else currentUserId
                 val nowTs = Timestamp.now()
@@ -1783,7 +1845,7 @@ class StreamTubeViewModel(
                     id = unifiedVideoId,
                     ownerId = ownerKey,
                     channelId = ownerKey,
-                    channelName = (myChannel?.name ?: profile?.displayName ?: "StreamTube Creator")
+                    channelName = (myChannel?.name ?: profile?.displayName ?: "SnackLink Creator")
                         .trim().take(80).ifBlank { "Creator" },
                     channelHandle = (myChannel?.handle ?: profile?.handle ?: "@creator")
                         .trim().let { if (it.length < 2) "@creator" else it.take(40) },
@@ -1806,13 +1868,13 @@ class StreamTubeViewModel(
 
                 // Always persist locally immediately so published links never disappear offline or at scale
                 linkedLocalStore?.saveGuestVideo(localPost)
-                _optimisticPublishedVideos.value = (listOf(localPost) + _optimisticPublishedVideos.value)
-                    .distinctBy { it.id }
-                    .take(50)
+                _optimisticPublishedVideos.value = com.example.data.model.deduplicateVideosByCanonicalLink(
+                    listOf(localPost) + _optimisticPublishedVideos.value
+                ).take(50)
 
                 if (isGuest) {
                     _publishError.value = null
-                    _snackbarEvents.tryEmit("Published publicly to StreamTube!")
+                    _snackbarEvents.tryEmit("Published publicly to SnackLink!")
                     onPublished(localPost.id)
                     return@launch
                 }
@@ -1831,16 +1893,16 @@ class StreamTubeViewModel(
                     creatorAdUrl = cleanCreatorAdUrl,
                     creatorAdTitle = cleanCreatorAdTitle,
                 ).onSuccess { publishedPost ->
-                    _optimisticPublishedVideos.value = (listOf(publishedPost) + _optimisticPublishedVideos.value)
-                        .distinctBy { it.id }
-                        .take(50)
+                    _optimisticPublishedVideos.value = com.example.data.model.deduplicateVideosByCanonicalLink(
+                        listOf(publishedPost) + _optimisticPublishedVideos.value
+                    ).take(50)
                     _publishError.value = null
                     _snackbarEvents.tryEmit("Published permanently to your profile!")
                     onPublished(publishedPost.id)
                 }.onFailure { _ ->
                     // Local copy is already saved & live; navigate smoothly without blocking user
                     _publishError.value = null
-                    _snackbarEvents.tryEmit("Published to StreamTube (syncing to cloud)")
+                    _snackbarEvents.tryEmit("Published to SnackLink (syncing to cloud)")
                     onPublished(localPost.id)
                 }
             } finally {
@@ -1942,7 +2004,7 @@ class StreamTubeViewModel(
                 )
                 if (finalVideos.isNotEmpty()) {
                     _optimisticPublishedVideos.update { cur ->
-                        (finalVideos + cur).distinctBy { it.id }.take(50)
+                        com.example.data.model.deduplicateVideosByCanonicalLink(finalVideos + cur).take(50)
                     }
                 }
                 _publishError.value = null

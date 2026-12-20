@@ -60,7 +60,7 @@ class AdScheduleController(
                     id = "adsterra_custom_${idx + 1}",
                     type = AdCreativeType.WEB_OFFER,
                     title = "Sponsored Partner ${idx + 1}",
-                    subtitle = "Runs inside StreamTube",
+                    subtitle = "Runs inside SnackLink",
                     advertiserName = "Partner Link ${idx + 1}",
                     ctaLabel = "Open Ad",
                     ratingText = "Partner #${idx + 1}",

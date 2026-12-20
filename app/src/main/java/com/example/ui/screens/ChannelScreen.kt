@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -129,6 +130,7 @@ fun ChannelScreen(
     onSyncChannelClick: ((ChannelProfile) -> Unit)? = null,
     onConnectYouTubeChannelClick: (() -> Unit)? = null,
     onOpenSponsoredAd: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -139,7 +141,7 @@ fun ChannelScreen(
     val resolvedChannel = channel ?: ChannelProfile(
         id = channelId,
         ownerId = ownerMatchId,
-        name = "StreamTube Creator",
+        name = "SnackLink Creator",
         handle = "@creator",
     )
     val channelVideos = remember(videos, channelId, ownerMatchId) {
@@ -239,7 +241,7 @@ fun ChannelScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showInsightsDialog = false }) {
-                    Text("Close", color = YtTextPrimary)
+                    Text("OK", color = YtTextPrimary, fontWeight = FontWeight.Bold)
                 }
             },
         )
@@ -288,7 +290,15 @@ fun ChannelScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = YtTextPrimary)
                 }
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isOwnChannel && onOpenSettings != null) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("channel_settings_button"),
+                        ) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = YtTextPrimary)
+                        }
+                    }
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Filled.Search, contentDescription = "Search", tint = YtTextPrimary)
                     }
@@ -301,6 +311,15 @@ fun ChannelScreen(
                             onDismissRequest = { showChannelMenu = false },
                             containerColor = YtSurface,
                         ) {
+                            if (isOwnChannel && onOpenSettings != null) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Settings", color = YtTextPrimary) },
+                                    onClick = {
+                                        showChannelMenu = false
+                                        onOpenSettings()
+                                    },
+                                )
+                            }
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Channel Insights", color = YtTextPrimary) },
                                 onClick = {
@@ -399,7 +418,7 @@ fun ChannelScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = resolvedChannel.bio.ifBlank { "Official StreamTube Creator Channel" },
+                    text = resolvedChannel.bio.ifBlank { "Official SnackLink Creator Channel" },
                     color = YtTextSecondary,
                     fontSize = 13.sp,
                 )

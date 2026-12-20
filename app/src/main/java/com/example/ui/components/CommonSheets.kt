@@ -141,6 +141,7 @@ fun YouTubeTopBar(
     onSearchClick: () -> Unit,
     activeDownloadsCount: Int = 0,
     onDownloadsClick: (() -> Unit)? = null,
+    onPasteLinkClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -160,14 +161,14 @@ fun YouTubeTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "StreamTube",
+                    contentDescription = "SnackLink",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "StreamTube",
+                text = "SnackLink",
                 color = YtTextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -176,39 +177,20 @@ fun YouTubeTopBar(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onDownloadsClick != null) {
+            if (onPasteLinkClick != null) {
                 IconButton(
-                    onClick = onDownloadsClick,
+                    onClick = onPasteLinkClick,
                     modifier = Modifier
                         .size(48.dp)
-                        .testTag("top_downloads_button"),
+                        .testTag("top_paste_link_button"),
                 ) {
-                    Box {
-                        Icon(
-                            imageVector = Icons.Filled.FolderOpen,
-                            contentDescription = "Downloads Folder",
-                            tint = if (activeDownloadsCount > 0) YtBlueAccent else YtTextPrimary,
-                        )
-                        if (activeDownloadsCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(YtRed)
-                                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                            ) {
-                                Text(
-                                    text = if (activeDownloadsCount > 9) "9+" else activeDownloadsCount.toString(),
-                                    color = Color.White,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Link,
+                        contentDescription = "Paste Video Link",
+                        tint = YtTextPrimary,
+                    )
                 }
             }
-
             IconButton(
                 onClick = onNotificationsClick,
                 modifier = Modifier
@@ -323,28 +305,13 @@ fun StreamTubeBottomBar(
                         )
                     }
                 }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clickable { onTabSelected(MainTab.LIVE_TV) }
-                        .testTag("nav_live_tv"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    LiveTvBrandIcon(
-                        selected = currentTab == MainTab.LIVE_TV,
-                        size = 23.dp,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Live TV",
-                        color = if (currentTab == MainTab.LIVE_TV) YtTextPrimary else YtTextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = if (currentTab == MainTab.LIVE_TV) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                    )
-                }
+                BottomNavItem(
+                    label = "Downloads",
+                    icon = if (currentTab == MainTab.LIVE_TV) Icons.Filled.FolderOpen else Icons.Filled.Download,
+                    selected = currentTab == MainTab.LIVE_TV,
+                    onClick = { onTabSelected(MainTab.LIVE_TV) },
+                    modifier = Modifier.weight(1f).testTag("nav_live_tv"),
+                )
                 BottomNavItem(
                     label = "You",
                     icon = if (currentTab == MainTab.YOU) Icons.Filled.Person else Icons.Outlined.Person,
@@ -424,12 +391,12 @@ fun StreamTubeNavRail(
             selected = currentTab == MainTab.LIVE_TV,
             onClick = { onTabSelected(MainTab.LIVE_TV) },
             icon = {
-                LiveTvBrandIcon(
-                    selected = currentTab == MainTab.LIVE_TV,
-                    size = 22.dp,
+                Icon(
+                    imageVector = if (currentTab == MainTab.LIVE_TV) Icons.Filled.FolderOpen else Icons.Filled.Download,
+                    contentDescription = "Downloads",
                 )
             },
-            label = { Text("Live TV", fontSize = 11.sp) },
+            label = { Text("Downloads", fontSize = 11.sp) },
         )
         NavigationRailItem(
             selected = currentTab == MainTab.YOU,
@@ -1372,6 +1339,13 @@ fun ShareReceiverDownloadSheet(
                     )
                 }
             }
+
+            Text(
+                text = "Supports YouTube, Shorts, TikTok, Instagram, Facebook, X & direct MP4 links — saves as MP4 or Audio.",
+                color = YtTextSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+            )
 
             Row(
                 modifier = Modifier

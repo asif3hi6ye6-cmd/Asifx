@@ -1,5 +1,7 @@
 package com.example.data.network
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.example.data.model.CategoryRecommendationEngine
 import com.example.data.model.SocialMediaLinkHelper
 import com.example.data.model.VideoType
@@ -101,15 +103,171 @@ object YouTubeMetadataFetcher {
     private val tikWmMissCache = ConcurrentHashMap<String, Long>()
     private val redirectCache = ConcurrentHashMap<String, CachedRedirectEntry>()
     private val videoMetadataCache = ConcurrentHashMap<String, CachedVideoMetaEntry>()
+    private val persistentTitleCache = ConcurrentHashMap<String, String>()
     private val tikWmRateLimitLock = Any()
+    private const val TITLE_CACHE_PREFS = "yt_resolved_titles_cache"
+    private const val TITLE_CACHE_KEY = "titles_json"
+    private const val MAX_PERSISTENT_TITLES = 600
+    private val PLACEHOLDER_TITLE_REGEX = Regex(
+        """^(youtube(\s+(video|short|live))?|video|short|live)(\s*\([^)]{2,40}\))?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val PLATFORM_PLACEHOLDER_REGEX = Regex(
+        """^(tiktok|instagram|facebook|x\s*/?\s*twitter|twitter|snackvideo|likee|kwai|snapchat|telegram|reddit|vimeo|dailymotion|threads|direct\s+video|web\s+video)\s+(video|reel|short|clip|post)(\s*\([^)]{2,40}\))?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    @Volatile
+    private var titlePrefsRef: SharedPreferences? = null
 
     @Volatile
     private var lastTikWmRequestMs: Long = 0L
 
+    fun initPersistentCache(context: Context) {
+        if (titlePrefsRef != null) return
+        val prefs = context.applicationContext.getSharedPreferences(TITLE_CACHE_PREFS, Context.MODE_PRIVATE)
+        titlePrefsRef = prefs
+        runCatching {
+            val raw = prefs.getString(TITLE_CACHE_KEY, null).orEmpty()
+            if (raw.isNotBlank()) {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next().trim()
+                    val v = obj.optString(k, "").trim()
+                    if (k.isNotBlank() && !isGenericPlaceholderTitle(v)) {
+                        persistentTitleCache[k] = v.take(140)
+                    }
+                }
+            }
+        }
+    }
+
+    fun isGenericPlaceholderTitle(rawTitle: String?): Boolean {
+        val clean = rawTitle?.trim().orEmpty()
+        if (clean.isBlank()) return true
+        if (PLACEHOLDER_TITLE_REGEX.matches(clean)) return true
+        if (PLATFORM_PLACEHOLDER_REGEX.matches(clean)) return true
+        if (clean.equals("untitled", ignoreCase = true) ||
+            clean.equals("untitled video", ignoreCase = true) ||
+            clean.equals("loading...", ignoreCase = true) ||
+            clean.equals("checking...", ignoreCase = true) ||
+            clean.equals("youtube - broadcast yourself", ignoreCase = true) ||
+            clean.equals("- youtube", ignoreCase = true)
+        ) {
+            return true
+        }
+        return false
+    }
+
+    fun getAllCachedTitlesSnapshot(): Map<String, String> =
+        if (persistentTitleCache.isEmpty()) emptyMap() else LinkedHashMap(persistentTitleCache)
+
+    fun getCachedTitle(youtubeUrlOrId: String): String? {
+        val key = resolveTitleCacheKey(youtubeUrlOrId) ?: return null
+        val fromMeta = videoMetadataCache[key]?.metadata?.title?.takeIf { !isGenericPlaceholderTitle(it) }
+        if (fromMeta != null) return fromMeta
+        return persistentTitleCache[key]?.takeIf { !isGenericPlaceholderTitle(it) }
+    }
+
+    fun cacheResolvedTitle(youtubeUrlOrId: String, rawTitle: String) {
+        val cleanTitle = cleanResolvedTitle(rawTitle) ?: return
+        val key = resolveTitleCacheKey(youtubeUrlOrId) ?: return
+        val prev = persistentTitleCache.put(key, cleanTitle)
+        if (prev == cleanTitle) return
+        if (persistentTitleCache.size > MAX_PERSISTENT_TITLES) {
+            val overflow = persistentTitleCache.size - MAX_PERSISTENT_TITLES
+            persistentTitleCache.keys.take(overflow).forEach { persistentTitleCache.remove(it) }
+        }
+        persistTitleCacheAsync()
+    }
+
+    private fun resolveTitleCacheKey(youtubeUrlOrId: String): String? {
+        val clean = youtubeUrlOrId.trim()
+        if (clean.isBlank()) return null
+        YouTubeLinkParser.parse(clean)?.videoId?.let { return it }
+        if (clean.matches(Regex("^[a-zA-Z0-9_\\-]{11}$"))) return clean
+        return null
+    }
+
+    private fun persistTitleCacheAsync() {
+        val prefs = titlePrefsRef ?: return
+        runCatching {
+            val obj = JSONObject()
+            for ((k, v) in persistentTitleCache) {
+                obj.put(k, v)
+            }
+            prefs.edit().putString(TITLE_CACHE_KEY, obj.toString()).apply()
+        }
+    }
+
+    private fun cleanResolvedTitle(raw: String?): String? {
+        val decoded = decodeHtmlEntities(raw.orEmpty())
+            .replace(Regex("""\s*[-|]\s*YouTube\s*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(140)
+        return decoded.takeIf { !isGenericPlaceholderTitle(it) }
+    }
+
+    private fun decodeHtmlEntities(raw: String): String {
+        if (raw.isBlank() || '&' !in raw) return raw
+        var out = raw
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+        out = Regex("&#(\\d{2,6});").replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull()
+            if (code != null && code in 32..65535) code.toChar().toString() else m.value
+        }
+        out = Regex("&#x([0-9a-fA-F]{2,4});").replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull(16)
+            if (code != null && code in 32..65535) code.toChar().toString() else m.value
+        }
+        return out
+    }
+
     fun getCachedVideoMetadata(youtubeUrlOrId: String): YouTubeVideoMetadata? {
         val parsed = YouTubeLinkParser.parse(youtubeUrlOrId) ?: return null
         val entry = videoMetadataCache[parsed.videoId] ?: return null
-        return if (System.currentTimeMillis() - entry.fetchedAtMs < 5 * 60 * 1000L) entry.metadata else null
+        return if (System.currentTimeMillis() - entry.fetchedAtMs < 10 * 60 * 1000L) entry.metadata else null
+    }
+
+    suspend fun fetchRealTitle(
+        youtubeUrlOrId: String,
+        fallbackType: VideoType = VideoType.VIDEO,
+    ): String? = withContext(Dispatchers.IO) {
+        val parsed = YouTubeLinkParser.parse(youtubeUrlOrId) ?: return@withContext null
+        val videoId = parsed.videoId
+        getCachedTitle(videoId)?.let { return@withContext it }
+        val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        val fetched = withTimeoutOrNull(4500L) {
+            coroutineScope {
+                val ytOembed = async { fetchOembed(watchUrl) }
+                val noembed = async { fetchNoembed(watchUrl) }
+                val t1 = cleanResolvedTitle(ytOembed.await()?.title)
+                if (t1 != null) return@coroutineScope t1
+                val t2 = cleanResolvedTitle(noembed.await()?.title)
+                if (t2 != null) return@coroutineScope t2
+                val playerTitle = cleanResolvedTitle(fetchPlayerApiDetails(videoId)?.title)
+                if (playerTitle != null) return@coroutineScope playerTitle
+                cleanResolvedTitle(fetchWatchPageDetails(watchUrl)?.title)
+            }
+        }
+        if (fetched != null) {
+            cacheResolvedTitle(videoId, fetched)
+            return@withContext fetched
+        }
+        // Final attempt using full fetch fallback if needed
+        val full = fetch(watchUrl, fallbackType)
+        full?.title?.takeIf { !isGenericPlaceholderTitle(it) }?.also {
+            cacheResolvedTitle(videoId, it)
+        }
     }
 
     suspend fun fetchLiveVideoViews(videoIdOrUrl: String): Long? = withContext(Dispatchers.IO) {
@@ -157,21 +315,35 @@ object YouTubeMetadataFetcher {
     ): YouTubeVideoMetadata? = withContext(Dispatchers.IO) {
         val parsed = YouTubeLinkParser.parse(youtubeUrlOrId) ?: return@withContext null
         val videoId = parsed.videoId
+        getCachedVideoMetadata(videoId)?.let { cached ->
+            if (cached.fetchedFromYouTube && !isGenericPlaceholderTitle(cached.title)) {
+                return@withContext cached
+            }
+        }
         val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        val cachedTitle = getCachedTitle(videoId)
 
         withTimeoutOrNull(4800L) {
             coroutineScope {
                 val oembedDeferred = async { fetchOembed(watchUrl) }
+                val noembedDeferred = async { fetchNoembed(watchUrl) }
                 val playerApiDeferred = async { fetchPlayerApiDetails(videoId) }
                 val pageDeferred = async { fetchWatchPageDetails(watchUrl) }
 
                 val oembed = oembedDeferred.await()
+                val noembed = noembedDeferred.await()
                 val playerDetails = playerApiDeferred.await()
                 val page = pageDeferred.await()
 
-                val resolvedTitle = oembed?.title?.takeIf { it.isNotBlank() }
-                    ?: playerDetails?.title?.takeIf { it.isNotBlank() }
-                    ?: page?.title?.takeIf { it.isNotBlank() }
+                val realTitle = sequenceOf(
+                    oembed?.title,
+                    noembed?.title,
+                    playerDetails?.title,
+                    page?.title,
+                    cachedTitle,
+                ).mapNotNull { cleanResolvedTitle(it) }.firstOrNull()
+
+                val resolvedTitle = realTitle
                     ?: if (fallbackType == VideoType.SHORT) {
                         "YouTube Short ($videoId)"
                     } else {
@@ -188,6 +360,7 @@ object YouTubeMetadataFetcher {
                 val resolvedKeywords = page?.keywords?.takeIf { it.isNotBlank() }
                     ?: playerDetails?.keywords.orEmpty()
                 val resolvedAuthor = oembed?.authorName?.takeIf { it.isNotBlank() }
+                    ?: noembed?.authorName?.takeIf { it.isNotBlank() }
                     ?: playerDetails?.authorName.orEmpty()
                 val resolvedCategory = mapYouTubeCategory(
                     rawCategory = page?.category ?: playerDetails?.category,
@@ -196,9 +369,11 @@ object YouTubeMetadataFetcher {
                     keywords = resolvedKeywords,
                     channelName = resolvedAuthor.take(80),
                 )
-                val fetchedAny = oembed != null ||
-                    playerDetails?.title?.isNotBlank() == true ||
-                    page?.title?.isNotBlank() == true
+                val fetchedAny = realTitle != null
+
+                if (realTitle != null) {
+                    cacheResolvedTitle(videoId, realTitle)
+                }
 
                 val meta = YouTubeVideoMetadata(
                     videoId = videoId,
@@ -207,7 +382,9 @@ object YouTubeMetadataFetcher {
                     durationText = resolvedDuration.take(16),
                     category = resolvedCategory,
                     keywords = resolvedKeywords.take(400),
-                    thumbnailUrl = oembed?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: parsed.thumbnailUrl,
+                    thumbnailUrl = oembed?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: noembed?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: parsed.thumbnailUrl,
                     fetchedFromYouTube = fetchedAny,
                     resolvedCanonicalUrl = parsed.canonicalUrl,
                     platformLabel = "YouTube",
@@ -222,7 +399,8 @@ object YouTubeMetadataFetcher {
             }
         } ?: YouTubeVideoMetadata(
             videoId = videoId,
-            title = if (fallbackType == VideoType.SHORT) "YouTube Short ($videoId)" else "YouTube Video ($videoId)",
+            title = cachedTitle
+                ?: if (fallbackType == VideoType.SHORT) "YouTube Short ($videoId)" else "YouTube Video ($videoId)",
             authorName = "",
             durationText = if (fallbackType == VideoType.LIVE) "LIVE" else "",
             category = when (fallbackType) {
@@ -232,7 +410,7 @@ object YouTubeMetadataFetcher {
             },
             keywords = "",
             thumbnailUrl = parsed.thumbnailUrl,
-            fetchedFromYouTube = false,
+            fetchedFromYouTube = cachedTitle != null,
             resolvedCanonicalUrl = parsed.canonicalUrl,
             platformLabel = "YouTube",
         )
@@ -997,6 +1175,15 @@ object YouTubeMetadataFetcher {
         }.getOrNull()
     }
 
+    private fun fetchNoembed(watchUrl: String): OembedResult? {
+        return runCatching {
+            val encoded = URLEncoder.encode(watchUrl, "UTF-8")
+            val endpoint = "https://noembed.com/embed?url=$encoded"
+            val body = httpGet(endpoint, maxBytes = 64 * 1024) ?: return null
+            parseOembedJson(body)
+        }.getOrNull()
+    }
+
     private data class PlayerApiDetails(
         val title: String?,
         val authorName: String?,
@@ -1189,8 +1376,7 @@ object YouTubeMetadataFetcher {
     private fun parseOembedJson(jsonText: String): OembedResult? {
         return runCatching {
             val json = JSONObject(jsonText)
-            val title = json.optString("title", "").trim()
-            if (title.isBlank()) return null
+            val title = cleanResolvedTitle(json.optString("title", "")) ?: return null
             OembedResult(
                 title = title,
                 authorName = json.optString("author_name", "").trim(),
@@ -1300,13 +1486,7 @@ object YouTubeMetadataFetcher {
             .find(html)?.groupValues?.get(1)
         val raw = ogTitle ?: Regex("""<title>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             .find(html)?.groupValues?.get(1)
-        return raw
-            ?.replace("&amp;", "&")
-            ?.replace("&quot;", "\"")
-            ?.replace("&#39;", "'")
-            ?.replace(" - YouTube", "")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && !it.equals("YouTube", ignoreCase = true) }
+        return cleanResolvedTitle(raw)
     }
 
     private fun parseCategoryFromHtml(html: String): String? {

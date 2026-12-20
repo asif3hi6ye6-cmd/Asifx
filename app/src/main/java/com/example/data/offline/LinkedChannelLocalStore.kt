@@ -164,11 +164,10 @@ class LinkedChannelLocalStore(context: Context) {
                         } else {
                             _videos.value
                         }
-                        (base + loadedVideos)
-                            .distinctBy { it.id }
+                        com.example.data.model.deduplicateVideosByCanonicalLink(base + loadedVideos)
                             .sortedByDescending { it.createdAt?.seconds ?: 0L }
                     } else {
-                        loadedVideos
+                        com.example.data.model.deduplicateVideosByCanonicalLink(loadedVideos)
                     }
                 }
                 if (loadedLibrary.isNotEmpty()) {
@@ -372,7 +371,20 @@ class LinkedChannelLocalStore(context: Context) {
 
     fun saveGuestVideo(video: VideoPost) {
         synchronized(lock) {
-            val updated = (_videos.value.filterNot { it.id == video.id } + video)
+            val newKey = com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                youtubeUrl = video.youtubeUrl,
+                youtubeVideoId = video.youtubeVideoId,
+                fallbackId = video.id,
+            )
+            val filtered = _videos.value.filterNot { existing ->
+                existing.id == video.id ||
+                    com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                        youtubeUrl = existing.youtubeUrl,
+                        youtubeVideoId = existing.youtubeVideoId,
+                        fallbackId = existing.id,
+                    ) == newKey
+            }
+            val updated = com.example.data.model.deduplicateVideosByCanonicalLink(listOf(video) + filtered)
                 .sortedByDescending { it.createdAt?.seconds ?: 0L }
             persistVideos(updated)
             _videos.value = updated
@@ -389,6 +401,31 @@ class LinkedChannelLocalStore(context: Context) {
                 if (existing.id == cleanId && existing.durationText != cleanDur) {
                     changed = true
                     existing.copy(durationText = cleanDur)
+                } else {
+                    existing
+                }
+            }
+            if (changed) {
+                persistVideos(updated)
+                _videos.value = updated
+            }
+        }
+    }
+
+    fun updateVideoTitle(videoId: String, title: String) {
+        val cleanId = videoId.trim()
+        val cleanTitle = title.trim().take(140)
+        if (cleanId.isBlank() || com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(cleanTitle)) return
+        synchronized(lock) {
+            var changed = false
+            val updated = _videos.value.map { existing ->
+                val matches = existing.id == cleanId ||
+                    (existing.youtubeVideoId.isNotBlank() && existing.youtubeVideoId == cleanId)
+                if (matches && existing.title != cleanTitle &&
+                    com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(existing.title)
+                ) {
+                    changed = true
+                    existing.copy(title = cleanTitle)
                 } else {
                     existing
                 }
@@ -1062,7 +1099,7 @@ class LinkedChannelLocalStore(context: Context) {
     private fun defaultGuestProfile(): UserProfile = UserProfile(
         id = GUEST_OWNER_ID,
         userId = GUEST_OWNER_ID,
-        displayName = "StreamTube Guest",
+        displayName = "SnackLink Guest",
         handle = "@guest",
         bio = "Watch music & videos free (Sign up with Gmail to earn)",
         preferredLanguage = "English",

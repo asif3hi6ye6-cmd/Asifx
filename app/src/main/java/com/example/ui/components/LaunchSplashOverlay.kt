@@ -119,7 +119,7 @@ fun LaunchSplashOverlay(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_splash_hero),
-                    contentDescription = "StreamTube Launch Emblem",
+                    contentDescription = "SnackLink Launch Emblem",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(236.dp)
@@ -127,7 +127,7 @@ fun LaunchSplashOverlay(
                 )
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "StreamTube",
+                    text = "SnackLink",
                     color = YtTextPrimary,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold,

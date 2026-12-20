@@ -434,9 +434,9 @@ fun ShortShelfCard(
     }
     Box(
         modifier = modifier
-            .width(142.dp)
-            .height(236.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .width(196.dp)
+            .height(332.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(YtSurfaceVariant)
             .clickable(onClick = onClick)
             .testTag("short_card_${video.id}"),
@@ -444,8 +444,8 @@ fun ShortShelfCard(
         if (loadThumbnail && video.thumbnailUrl.isNotBlank()) {
             val shortThumbRequest = rememberOptimizedImageRequest(
                 data = video.thumbnailUrl,
-                widthPx = 320,
-                heightPx = 520,
+                widthPx = 420,
+                heightPx = 700,
             )
             AsyncImage(
                 model = shortThumbRequest,
@@ -478,25 +478,25 @@ fun ShortShelfCard(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(10.dp),
+                .padding(12.dp),
         ) {
             Text(
                 text = video.title,
                 color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 16.sp,
+                lineHeight = 18.sp,
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             val shortViewsText = remember(video.id, video.viewsCount) {
                 "${EarningsCalculator.formatCompactCount(video.viewsCount)} views"
             }
             Text(
                 text = shortViewsText,
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 12.sp,
             )
         }
     }

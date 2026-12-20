@@ -30,6 +30,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.ads.AdCreative
 import com.example.ads.AdPreloadManager
 import com.example.ads.AdScheduleController
@@ -208,6 +211,68 @@ fun handleAdDownloadAction(
     return openAdUrlInGoogleChrome(context, target)
 }
 
+private val AD_WEB_US_HEADERS = mapOf("Accept-Language" to "en-US,en;q=0.9")
+
+private fun fallbackAdDrawableRes(type: AdCreativeType, offerStep: Int = 0): Int = when (type) {
+    AdCreativeType.GAME -> R.drawable.img_ad_gaming
+    AdCreativeType.SHOPPING -> R.drawable.img_ad_shopping
+    AdCreativeType.VIDEO -> R.drawable.img_ad_streaming
+    AdCreativeType.APP -> R.drawable.img_ad_apps
+    AdCreativeType.WEB_OFFER -> when (((offerStep % 4) + 4) % 4) {
+        0 -> R.drawable.img_ad_apps
+        1 -> R.drawable.img_ad_gaming
+        2 -> R.drawable.img_ad_shopping
+        else -> R.drawable.img_ad_streaming
+    }
+}
+
+@Composable
+private fun AdBannerImageMedia(
+    liveImageUrl: String,
+    creativeType: AdCreativeType,
+    contentDescription: String,
+    offerStep: Int = 0,
+    refererUrl: String = "",
+    widthPx: Int = 640,
+    heightPx: Int = 360,
+    contentScale: ContentScale = ContentScale.Crop,
+    modifier: Modifier = Modifier,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val fallbackResId = remember(creativeType, offerStep) { fallbackAdDrawableRes(creativeType, offerStep) }
+    val cleanLiveUrl = remember(liveImageUrl) {
+        liveImageUrl.trim().takeIf { AdPreloadManager.isUsableAdImageUrl(it) }.orEmpty()
+    }
+    var liveLoadFailed by remember(cleanLiveUrl) { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(id = fallbackResId),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (cleanLiveUrl.isNotBlank() && !liveLoadFailed) {
+            val request = remember(cleanLiveUrl, widthPx, heightPx, refererUrl) {
+                AdPreloadManager.buildAdImageRequest(
+                    context = context,
+                    imageUrl = cleanLiveUrl,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    refererUrl = refererUrl,
+                )
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                onError = { liveLoadFailed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
 private fun verifyAdWebViewRenderedContent(
     webView: WebView?,
     onResult: (Boolean) -> Unit,
@@ -221,17 +286,37 @@ private fun verifyAdWebViewRenderedContent(
           try {
             var b = document.body;
             if (!b) return 'EMPTY';
-            var txt = (b.innerText || '').replace(/\s+/g, '').length;
-            var media = document.querySelectorAll('img,video,canvas,svg,iframe,a,button').length;
-            var h = Math.max(b.scrollHeight || 0, b.offsetHeight || 0);
-            return (txt > 12 || media >= 2 || h > 40) ? 'OK' : 'EMPTY';
+            var imgs = document.querySelectorAll('img');
+            var hasLoadedImg = false;
+            for (var i = 0; i < imgs.length; i++) {
+              var im = imgs[i];
+              if (im.complete && im.naturalWidth >= 48 && im.naturalHeight >= 32) {
+                hasLoadedImg = true;
+                break;
+              }
+            }
+            if (hasLoadedImg) return 'MEDIA';
+            var vids = document.querySelectorAll('video');
+            for (var v = 0; v < vids.length; v++) {
+              if (vids[v].readyState >= 2 && vids[v].offsetWidth >= 48 && vids[v].offsetHeight >= 32) {
+                return 'MEDIA';
+              }
+            }
+            var canvases = document.querySelectorAll('canvas, iframe, svg');
+            for (var c = 0; c < canvases.length; c++) {
+              var r = canvases[c].getBoundingClientRect ? canvases[c].getBoundingClientRect() : null;
+              if (r && r.width >= 64 && r.height >= 40) {
+                return 'MEDIA';
+              }
+            }
+            return 'TEXT_ONLY';
           } catch (e) { return 'EMPTY'; }
         })();
     """.trimIndent()
     runCatching {
         webView.evaluateJavascript(probeJs) { result ->
-            val hasContent = result != null && result.contains("OK", ignoreCase = true)
-            onResult(hasContent)
+            val hasMedia = result != null && result.contains("MEDIA", ignoreCase = true)
+            onResult(hasMedia)
         }
     }.onFailure { onResult(false) }
 }
@@ -308,23 +393,29 @@ private fun InAppRichAdShowcaseCard(
             .background(bgBrush),
     ) {
         val poster = preloaded?.resolvedImageUrl.orEmpty()
-        if (poster.startsWith("http", ignoreCase = true)) {
-            AsyncImage(
-                model = poster,
-                contentDescription = variant.headline,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.85f)),
+        AdBannerImageMedia(
+            liveImageUrl = poster,
+            creativeType = fallbackCreative.type,
+            contentDescription = variant.headline,
+            offerStep = effectiveTick,
+            refererUrl = preloaded?.resolvedUrl.orEmpty(),
+            widthPx = if (compact) 640 else 800,
+            heightPx = if (compact) 360 else 450,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.14f),
+                            Color.Black.copy(alpha = 0.36f),
+                            Color.Black.copy(alpha = 0.80f),
                         ),
                     ),
-            )
-        }
+                ),
+        )
 
         Column(
             modifier = Modifier
@@ -658,7 +749,7 @@ object AdWebViewWarmPool {
                             return true
                         }
                     }
-                    wv.loadUrl(primaryUrl)
+                    wv.loadUrl(primaryUrl, AD_WEB_US_HEADERS)
                     pool[primaryUrl] = wv
                 }
             }
@@ -700,7 +791,7 @@ object AdWebViewWarmPool {
         }
         val fresh = runCatching {
             createConfiguredAdWebView(context.applicationContext).apply {
-                loadUrl(targetUrl)
+                loadUrl(targetUrl, AD_WEB_US_HEADERS)
             }
         }.getOrNull()
         return fresh to 15
@@ -718,6 +809,8 @@ object AdWebViewWarmPool {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
+                loadsImagesAutomatically = true
+                blockNetworkImage = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
                 allowFileAccess = false
@@ -2061,6 +2154,10 @@ internal fun CompactLiveAdWebPreview(
     isOnline: Boolean,
     onOpenFullAd: () -> Unit,
     modifier: Modifier = Modifier,
+    creativeType: AdCreativeType = AdCreativeType.WEB_OFFER,
+    fallbackImageUrl: String = "",
+    refererUrl: String = "",
+    offerStep: Int = 0,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isLowRamDevice = remember(context) { com.example.DevicePerformanceTier.isLowRamDevice(context) }
@@ -2173,6 +2270,8 @@ internal fun CompactLiveAdWebPreview(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
+                            loadsImagesAutomatically = true
+                            blockNetworkImage = false
                             loadWithOverviewMode = true
                             useWideViewPort = true
                             allowFileAccess = false
@@ -2307,7 +2406,7 @@ internal fun CompactLiveAdWebPreview(
                                 return true
                             }
                         }
-                        loadUrl(activeUrl)
+                        loadUrl(activeUrl, AD_WEB_US_HEADERS)
                         webViewRef = this
                     }
                     }.getOrElse {
@@ -2336,30 +2435,40 @@ internal fun CompactLiveAdWebPreview(
         }
         if (!isOnline || !allowWebMount || hasError || isBlankWebContent) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF14213D), Color(0xFF1D3557), Color(0xFF0E1118)),
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                AdBannerImageMedia(
+                    liveImageUrl = fallbackImageUrl,
+                    creativeType = creativeType,
+                    contentDescription = "Live Ad Preview",
+                    offerStep = offerStep,
+                    refererUrl = refererUrl,
+                    widthPx = 320,
+                    heightPx = 180,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                            ),
+                        ),
+                )
+                Surface(
+                    color = Color(0xFFFFB300),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Public,
-                        contentDescription = "Live Ad Preview",
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp),
-                    )
                     Text(
-                        text = "LIVE OFFER",
-                        color = Color.White,
-                        fontSize = 8.5.sp,
+                        text = "LIVE AD",
+                        color = Color.Black,
+                        fontSize = 7.5.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
             }
@@ -2437,10 +2546,14 @@ fun TopStartupLiveAdDock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CompactLiveAdWebPreview(
-                    adUrl = AdScheduleController.ADSTERRA_DIRECT_LINK_1,
+                    adUrl = activeCreative.destinationUrl,
                     accentColor = accent,
                     isOnline = isOnline,
                     onOpenFullAd = {},
+                    creativeType = activeCreative.type,
+                    fallbackImageUrl = preloaded?.resolvedImageUrl.orEmpty(),
+                    refererUrl = preloaded?.resolvedUrl.orEmpty(),
+                    offerStep = rotationTick,
                     modifier = Modifier
                         .width(104.dp)
                         .height(58.dp),
@@ -2597,6 +2710,10 @@ fun SponsoredAdStripBanner(
                             AdPreloadManager.notifyAdTappedForReward(activeCreative.destinationUrl)
                             onOpenSponsoredAd()
                         },
+                        creativeType = activeCreative.type,
+                        fallbackImageUrl = preloaded?.resolvedImageUrl.orEmpty(),
+                        refererUrl = preloaded?.resolvedUrl.orEmpty(),
+                        offerStep = initialCreativeOffset + effectiveRotationStep,
                         modifier = Modifier
                             .width(114.dp)
                             .height(62.dp),
@@ -2625,16 +2742,20 @@ fun SponsoredAdStripBanner(
                         if (!runLiveWebInStrip) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(shownAccent.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center,
+                                    .width(76.dp)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, shownAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
                             ) {
-                                Icon(
-                                    imageVector = iconForAdCategory(shownCreative.type),
-                                    contentDescription = null,
-                                    tint = shownAccent,
-                                    modifier = Modifier.size(18.dp),
+                                AdBannerImageMedia(
+                                    liveImageUrl = preloadedMap[shownCreative.destinationUrl]?.resolvedImageUrl.orEmpty(),
+                                    creativeType = shownCreative.type,
+                                    contentDescription = shownVariant.headline,
+                                    offerStep = initialCreativeOffset + effectiveRotationStep,
+                                    refererUrl = preloadedMap[shownCreative.destinationUrl]?.resolvedUrl.orEmpty(),
+                                    widthPx = 280,
+                                    heightPx = 170,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -2785,7 +2906,6 @@ fun SponsoredAdFeedCard(
         (liveDom.ifBlank { preloaded?.resolvedDomain.orEmpty() }.ifBlank { "asiafilm.org" }).uppercase()
     }
     val resolvedPosterUrl = preloaded?.resolvedImageUrl.orEmpty()
-    var posterLoadFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
 
     val dotPulseAlpha = 0.9f
 
@@ -2813,32 +2933,29 @@ fun SponsoredAdFeedCard(
                     },
                 ),
         ) {
-            if (resolvedPosterUrl.isNotBlank() && !posterLoadFailed) {
-                val adPosterRequest = rememberOptimizedImageRequest(
-                    data = resolvedPosterUrl,
-                    widthPx = 640,
-                    heightPx = 360,
-                )
-                AsyncImage(
-                    model = adPosterRequest,
-                    contentDescription = variant.headline,
-                    contentScale = ContentScale.Crop,
-                    onError = { posterLoadFailed = true },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.40f),
-                                    Color.Black.copy(alpha = 0.78f),
-                                ),
+            AdBannerImageMedia(
+                liveImageUrl = resolvedPosterUrl,
+                creativeType = shownCreative.type,
+                contentDescription = variant.headline,
+                offerStep = creativeOffset + rotationTick,
+                refererUrl = preloaded?.resolvedUrl.orEmpty(),
+                widthPx = 800,
+                heightPx = 450,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.16f),
+                                Color.Black.copy(alpha = 0.36f),
+                                Color.Black.copy(alpha = 0.80f),
                             ),
                         ),
-                )
-            }
+                    ),
+            )
 
             AnimatedContent(
                 targetState = shownCreative to variant,

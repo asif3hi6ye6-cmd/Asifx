@@ -122,6 +122,10 @@ fun SubscriptionsScreen(
     onOpenTutorial: (() -> Unit)? = null,
     selectedHubMode: Int? = null,
     onSelectedHubModeChange: ((Int) -> Unit)? = null,
+    isSyncingChannel: Boolean = false,
+    onLinkYouTubeChannel: ((channelUrlOrHandle: String) -> Unit)? = null,
+    onSyncChannel: ((ChannelProfile) -> Unit)? = null,
+    onOpenInAppVideoUrl: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // 0 = Live TV (default for 4th tab), 1 = Following Creators
@@ -219,6 +223,17 @@ fun SubscriptionsScreen(
             onChannelHealthUpdated = onChannelHealthUpdated,
             onDeleteChannel = onDeleteTvChannel,
             onOpenTutorial = onOpenTutorial,
+            channels = allChannels,
+            videos = allVideos,
+            downloadedItems = downloadedItems,
+            isSyncingChannel = isSyncingChannel,
+            onLinkYouTubeChannel = onLinkYouTubeChannel,
+            onOpenChannel = onChannelClick,
+            onSyncChannel = onSyncChannel,
+            onVideoClick = onVideoClick,
+            onOpenInAppVideoUrl = onOpenInAppVideoUrl,
+            onDownloadsFolderClick = onDownloadsFolderClick,
+            onPlayDownloadedOffline = onPlayDownloadedOffline,
             modifier = modifier.fillMaxSize(),
         )
         return
@@ -264,7 +279,7 @@ fun SubscriptionsScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Live TV",
+                        text = "Channels",
                         color = YtTextPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,

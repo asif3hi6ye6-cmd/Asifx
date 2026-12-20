@@ -269,7 +269,7 @@ object CategoryRecommendationEngine {
         watchedVideoIds: Set<String>,
         keepVideoIds: Set<String> = emptySet(),
     ): List<VideoPost> {
-        val unique = videos.distinctBy { it.id }
+        val unique = deduplicateVideosByCanonicalLink(videos)
         if (watchedVideoIds.isEmpty() || unique.isEmpty()) return unique
         val unseen = unique.filter { video ->
             video.id !in watchedVideoIds || video.id in keepVideoIds
@@ -429,8 +429,9 @@ object CategoryRecommendationEngine {
             clean == cat.lowercase() || clean.contains(cat.lowercase())
         }
         if (direct != null) return direct
-        if (clean == "song" || clean == "songs" || clean == "gaana" || clean == "gana") return "Music"
-        if (clean == "movie" || clean == "movies" || clean == "film") return "Movies"
+        if (clean == "song" || clean == "songs" || clean == "gaana" || clean == "gana" || clean == "gane" || clean == "gaane" || clean == "geet") return "Music"
+        if (clean == "movie" || clean == "movies" || clean == "film" || clean == "films" || clean == "picture" || clean == "cinema") return "Movies"
+        if (clean == "drama" || clean == "dramas" || clean == "serial" || clean == "natak") return "Dramas"
         if (clean == "funny" || clean == "jokes" || clean == "mazak") return "Comedy"
         if (clean == "work" || clean == "kaam" || clean == "kam" || clean == "job" || clean == "business") return "Education"
         for ((cat, keywords) in SEARCH_CATEGORY_BUCKETS) {
@@ -535,7 +536,7 @@ object CategoryRecommendationEngine {
         diversifyTrending: Boolean = false,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
     ): List<VideoPost> {
-        val unique = allVideos.distinctBy { it.id }
+        val unique = deduplicateVideosByCanonicalLink(allVideos)
         if (!selectedCategory.equals("All", ignoreCase = true)) {
             val matched = unique.filter { matchesCategory(it, selectedCategory) }
             val unseenCategory = excludeWatchedVideos(matched, watchedVideoIds)

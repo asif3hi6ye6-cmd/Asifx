@@ -205,7 +205,7 @@ class StreamTubeRepository(
                 ?: draftName?.takeIf { it.isNotBlank() }
                 ?: firebaseUser.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
                 ?: phoneFallbackName
-                ?: "StreamTube Creator"
+                ?: "SnackLink Creator"
             val sanitizedHandle = draftHandle?.takeIf { it.length >= 2 }
                 ?: ("@" + fallbackName.replace(Regex("[^a-zA-Z0-9_]"), "").take(24).ifBlank { "creator" })
             val photoUrl = firebaseUser.photoUrl?.toString().orEmpty().take(500)
@@ -220,7 +220,7 @@ class StreamTubeRepository(
                     "displayName" to fallbackName.take(80),
                     "handle" to sanitizedHandle.take(40),
                     "photoUrl" to photoUrl,
-                    "bio" to "Publishing YouTube links & creator channel on StreamTube",
+                    "bio" to "Publishing YouTube links & creator channel on SnackLink",
                     "preferredLanguage" to "English",
                     "preferredQuality" to "Auto",
                     "autoplayEnabled" to true,
@@ -267,7 +267,7 @@ class StreamTubeRepository(
                     "name" to fallbackName.take(80),
                     "handle" to sanitizedHandle.take(40),
                     "avatarUrl" to photoUrl,
-                    "bio" to "Official StreamTube Creator Channel",
+                    "bio" to "Official SnackLink Creator Channel",
                     "subscribersCount" to 0L,
                     "videosCount" to 0L,
                     "publicChannel" to true,
@@ -344,14 +344,15 @@ class StreamTubeRepository(
             }
             val cleanTitle = titleInput.trim().take(140).ifBlank { defaultTitle }
 
+            val canonicalUrl = (parsed?.canonicalUrl ?: cleanedInput).take(300)
             val videoId = forcedVideoId
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-                ?: "vid_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+                ?: SocialMediaLinkHelper.canonicalVideoDocId(canonicalUrl, effectiveMediaId)
             val videoRef = db.collection("videos").document(videoId)
             docPath = videoRef.path
 
-            val channelName = (channel?.name ?: userProfile?.displayName ?: "StreamTube Creator")
+            val channelName = (channel?.name ?: userProfile?.displayName ?: "SnackLink Creator")
                 .trim().take(80).ifBlank { "Creator" }
             val channelHandle = (channel?.handle ?: userProfile?.handle ?: "@creator")
                 .trim().let { if (it.length < 2) "@creator" else it.take(40) }
@@ -383,7 +384,6 @@ class StreamTubeRepository(
                 ?: parsed?.thumbnailUrl
                 ?: SocialMediaLinkHelper.fallbackThumbnailUrl(cleanedInput).take(500)
 
-            val canonicalUrl = (parsed?.canonicalUrl ?: cleanedInput).take(300)
             val payload = mapOf(
                 "ownerId" to uid,
                 "channelId" to uid,
@@ -449,7 +449,7 @@ class StreamTubeRepository(
                                 "name" to channelName,
                                 "handle" to channelHandle,
                                 "avatarUrl" to avatarUrl,
-                                "bio" to "Official StreamTube Creator Channel",
+                                "bio" to "Official SnackLink Creator Channel",
                                 "subscribersCount" to 0L,
                                 "videosCount" to 1L,
                                 "publicChannel" to true,
@@ -1256,7 +1256,7 @@ class StreamTubeRepository(
                                     "name" to channelName.trim().ifBlank { "Creator" }.take(80),
                                     "handle" to sanitizedHandle,
                                     "avatarUrl" to channelAvatarUrl.trim().take(500),
-                                    "bio" to "Official StreamTube Creator Channel",
+                                    "bio" to "Official SnackLink Creator Channel",
                                     "subscribersCount" to initCount,
                                     "videosCount" to 0L,
                                     "publicChannel" to true,
@@ -1329,7 +1329,7 @@ class StreamTubeRepository(
                                 "name" to channelName.trim().ifBlank { "Creator" }.take(80),
                                 "handle" to sanitizedHandle,
                                 "avatarUrl" to channelAvatarUrl.trim().take(500),
-                                "bio" to "Official StreamTube Creator Channel",
+                                "bio" to "Official SnackLink Creator Channel",
                                 "subscribersCount" to initCount,
                                 "videosCount" to 0L,
                                 "publicChannel" to true,

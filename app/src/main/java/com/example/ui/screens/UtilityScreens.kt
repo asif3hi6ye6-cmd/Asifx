@@ -97,17 +97,21 @@ fun SearchScreen(
     }
 
     val results = remember(videos, query) {
-        val unique = videos.distinctBy { it.id }
-        if (query.isBlank()) {
+        val unique = com.example.data.model.deduplicateVideosByCanonicalLink(videos)
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
             unique
         } else {
-            unique.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                    it.channelName.contains(query, ignoreCase = true) ||
-                    it.category.contains(query, ignoreCase = true) ||
-                    it.description.contains(query, ignoreCase = true) ||
-                    it.youtubeVideoId.contains(query, ignoreCase = true) ||
-                    it.youtubeUrl.contains(query, ignoreCase = true)
+            val inferredCat = com.example.data.model.CategoryRecommendationEngine.inferCategoryFromQuery(trimmed)
+            unique.filter { video ->
+                video.title.contains(trimmed, ignoreCase = true) ||
+                    video.channelName.contains(trimmed, ignoreCase = true) ||
+                    video.category.contains(trimmed, ignoreCase = true) ||
+                    video.description.contains(trimmed, ignoreCase = true) ||
+                    video.youtubeVideoId.contains(trimmed, ignoreCase = true) ||
+                    video.youtubeUrl.contains(trimmed, ignoreCase = true) ||
+                    (inferredCat != null &&
+                        com.example.data.model.CategoryRecommendationEngine.matchesCategory(video, inferredCat))
             }
         }
     }
@@ -129,7 +133,7 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Search StreamTube", color = YtTextSecondary) },
+                placeholder = { Text("Search SnackLink", color = YtTextSecondary) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = YtTextSecondary) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {

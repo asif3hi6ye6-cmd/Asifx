@@ -553,8 +553,11 @@ object YouTubeLinkParser {
               <link rel="preconnect" href="https://i.ytimg.com"/>
               <link rel="dns-prefetch" href="https://googlevideo.com"/>
               <style>
-                html, body, #player-wrap, #player { margin: 0; padding: 0; width: 100%; height: 100%; background: #000000; overflow: hidden; }
-                iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+                *, *::before, *::after { box-sizing: border-box; }
+                html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; height: 100%; background: #000000; overflow: hidden; overflow-x: hidden; display: flex; align-items: center; justify-content: center; }
+                #player-wrap, #player { margin: 0 auto; padding: 0; width: 100%; max-width: 100%; height: 100%; background: #000000; overflow: hidden; display: flex; align-items: center; justify-content: center; float: none; }
+                iframe, video { display: block; margin: 0 auto; width: 100%; max-width: 100%; height: 100%; border: 0; float: none; object-fit: cover; object-position: center center; }
+                video[data-st-portrait="true"] { object-fit: contain; }
               </style>
             </head>
             <body>
@@ -593,7 +596,7 @@ object YouTubeLinkParser {
                       }
                     } catch (e) {}
                     var ap = isPreloadOnly ? 0 : 1;
-                    wrap.innerHTML = '<iframe id="fallback-frame" src="https://www.youtube-nocookie.com/embed/$safeId?autoplay=' + ap + '&playsinline=1&rel=0&modestbranding=1$fallbackMuteQuery$fallbackLoopQuery" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+                    wrap.innerHTML = '<iframe id="fallback-frame" style="display:block;margin:0 auto;width:100%;height:100%;border:0;float:none;" src="https://www.youtube-nocookie.com/embed/$safeId?autoplay=' + ap + '&playsinline=1&rel=0&modestbranding=1$fallbackMuteQuery$fallbackLoopQuery" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
                     startFallbackTimer();
                   } else if (errCode) {
                     try {
@@ -804,6 +807,46 @@ object SocialMediaLinkHelper {
         return "soc_${canonicalMediaKey(clean).hashCode().toUInt().toString(16)}"
     }
 
+    /**
+     * Returns a single canonical uniqueness key for any video so the exact same link
+     * (e.g. youtu.be/ABC, youtube.com/watch?v=ABC&si=..., youtube.com/shorts/ABC)
+     * always maps to the exact same key and can never appear twice.
+     */
+    fun canonicalUniqueVideoKey(
+        youtubeUrl: String,
+        youtubeVideoId: String = "",
+        fallbackId: String = "",
+    ): String {
+        val cleanUrl = extractOrCleanUrl(youtubeUrl)
+        val parsed = YouTubeLinkParser.parse(cleanUrl)
+        if (parsed != null) return "yt:${parsed.videoId.lowercase()}"
+        val cleanYtId = youtubeVideoId.trim()
+        if (cleanYtId.length == 11 &&
+            cleanYtId.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+        ) {
+            return "yt:${cleanYtId.lowercase()}"
+        }
+        if (cleanUrl.isNotBlank()) {
+            val mediaKey = canonicalMediaKey(cleanUrl)
+            if (mediaKey.isNotBlank()) return mediaKey
+        }
+        if (cleanYtId.isNotBlank()) return "mid:${cleanYtId.lowercase()}"
+        return "id:${fallbackId.trim().lowercase()}"
+    }
+
+    /**
+     * Deterministic Firestore/local video document ID for a link so duplicate submissions
+     * never produce a second random UUID entry.
+     */
+    fun canonicalVideoDocId(youtubeUrl: String, mediaId: String = ""): String {
+        val key = canonicalUniqueVideoKey(youtubeUrl = youtubeUrl, youtubeVideoId = mediaId)
+        val sanitized = if (key.startsWith("yt:")) {
+            "yt_" + key.removePrefix("yt:").filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(20)
+        } else {
+            "lnk_" + key.hashCode().toUInt().toString(16).padStart(8, '0')
+        }
+        return "vid_$sanitized"
+    }
     fun fallbackThumbnailUrl(url: String): String {
         val safeHost = extractHost(url).ifBlank { "tiktok.com" }
         return "https://www.google.com/s2/favicons?sz=256&domain=$safeHost"
@@ -817,6 +860,56 @@ object SocialMediaLinkHelper {
             pathOnly.endsWith(".webm") ||
             pathOnly.endsWith(".mov")
     }
+}
+
+fun VideoPost.canonicalUniqueKey(): String = SocialMediaLinkHelper.canonicalUniqueVideoKey(
+    youtubeUrl = youtubeUrl,
+    youtubeVideoId = youtubeVideoId,
+    fallbackId = id,
+)
+
+/**
+ * Deduplicates videos strictly by canonical link key so each video link appears once,
+ * keeping the richest metadata and highest interaction counts when merging duplicates.
+ */
+fun deduplicateVideosByCanonicalLink(videos: List<VideoPost>): List<VideoPost> {
+    if (videos.size <= 1) return videos
+    val byKey = LinkedHashMap<String, VideoPost>(videos.size)
+    for (v in videos) {
+        val key = v.canonicalUniqueKey()
+        val prev = byKey[key]
+        if (prev == null) {
+            byKey[key] = v
+        } else {
+            val keepCurrent = (v.durationText.isNotBlank() && prev.durationText.isBlank()) ||
+                (v.thumbnailUrl.startsWith("http") && !prev.thumbnailUrl.startsWith("http")) ||
+                (!v.id.startsWith("inapp_") && prev.id.startsWith("inapp_"))
+            val primary = if (keepCurrent) v else prev
+            val secondary = if (keepCurrent) prev else v
+            val primaryTitlePlaceholder = primary.title.isBlank() ||
+                com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(primary.title)
+            val secondaryTitleReal = secondary.title.isNotBlank() &&
+                !com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(secondary.title)
+            val mergedTitle = if (primaryTitlePlaceholder && secondaryTitleReal) secondary.title else primary.title
+            byKey[key] = primary.copy(
+                title = mergedTitle,
+                viewsCount = maxOf(primary.viewsCount, secondary.viewsCount),
+                shortViewsCount = maxOf(primary.shortViewsCount, secondary.shortViewsCount),
+                longFullViewsCount = maxOf(primary.longFullViewsCount, secondary.longFullViewsCount),
+                longHalfViewsCount = maxOf(primary.longHalfViewsCount, secondary.longHalfViewsCount),
+                likesCount = maxOf(primary.likesCount, secondary.likesCount),
+                dislikesCount = maxOf(primary.dislikesCount, secondary.dislikesCount),
+                sharesCount = maxOf(primary.sharesCount, secondary.sharesCount),
+                commentsCount = maxOf(primary.commentsCount, secondary.commentsCount),
+                durationText = primary.durationText.ifBlank { secondary.durationText },
+                description = primary.description.ifBlank { secondary.description },
+                creatorAdUrl = primary.creatorAdUrl.ifBlank { secondary.creatorAdUrl },
+                creatorAdTitle = primary.creatorAdTitle.ifBlank { secondary.creatorAdTitle },
+                channelAvatarUrl = primary.channelAvatarUrl.ifBlank { secondary.channelAvatarUrl },
+            )
+        }
+    }
+    return byKey.values.toList()
 }
 
 object EarningsCalculator {

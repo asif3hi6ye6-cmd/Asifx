@@ -75,17 +75,17 @@ private data class TutorialStepInfo(
 
 private val APP_TUTORIAL_STEPS = listOf(
     TutorialStepInfo(
-        stepTitle = "Live TV Open",
+        stepTitle = "Downloads Folder",
         badge = "STEP 1 OF 4",
-        icon = Icons.Filled.LiveTv,
+        icon = Icons.Filled.Download,
         accentColor = EarningsGreenBright,
-        headline = "Pakistan Live TV • All Channels Unlocked",
-        englishSummary = "Every Pakistan IPTV channel is unlocked and ready with one tap. Tap 'Check All' to move verified live streams to the top and play instantly.",
-        urduSummary = "لائیو ٹی وی کے تمام چینل بغیر کسی تالے کے کھلے ہیں۔ 'Check All' دبائیں — چلنے والے چینل اوپر آ جائیں گے اور ہر چینل فوراً چلے گا۔",
+        headline = "Offline Downloads Folder",
+        englishSummary = "Tap Downloads in the bottom bar to open all saved videos and audio files, paste any link to download fast, and watch offline anytime.",
+        urduSummary = "نیچے بار میں Downloads بٹن دبائیں اور اپنی تمام ڈاؤن لوڈ کی ہوئی ویڈیوز آف لائن دیکھیں۔ یہاں کسی بھی ویڈیو کا لنک پیسٹ کر کے تیز ڈاؤن لوڈ بھی کر سکتے ہیں۔",
         highlights = listOf(
-            "All Channels Unlocked" to "Every TV channel opens cleanly with backup stream failover.",
-            "Working Only Chip" to "Filter instantly to show verified live streams at a glance.",
-            "Add Custom M3U" to "Tap the link icon in Live TV to add your own .m3u8 streams.",
+            "One-Tap Downloads" to "Open your saved videos & audio directly from the bottom bar.",
+            "Paste Link to Save" to "Paste any link inside Downloads to save offline quickly.",
+            "Super Lightweight" to "All old TV channel clutter removed so SnackLink runs smoothly.",
         ),
     ),
     TutorialStepInfo(
@@ -200,7 +200,7 @@ fun TutorialGuideDialog(
                             }
                             Column {
                                 Text(
-                                    text = "StreamTube App Tutorial",
+                                    text = "SnackLink App Tutorial",
                                     color = YtTextPrimary,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
@@ -398,7 +398,7 @@ fun TutorialGuideDialog(
                                     .heightIn(min = 48.dp)
                                     .testTag("tutorial_open_live_tv_button"),
                             ) {
-                                Text("Open Live TV", color = EarningsGreenBright, fontWeight = FontWeight.Bold)
+                                Text("Open Downloads", color = EarningsGreenBright, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -421,7 +421,7 @@ fun TutorialGuideDialog(
                                 .testTag("tutorial_next_done_button"),
                         ) {
                             Text(
-                                text = if (currentStep < APP_TUTORIAL_STEPS.lastIndex) "Next Tip" else "Got It",
+                                text = if (currentStep < APP_TUTORIAL_STEPS.lastIndex) "Next Tip" else "OK",
                                 fontWeight = FontWeight.ExtraBold,
                             )
                         }

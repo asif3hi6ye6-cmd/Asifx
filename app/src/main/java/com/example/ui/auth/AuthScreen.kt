@@ -192,7 +192,7 @@ fun AuthScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_splash_hero),
-                    contentDescription = "StreamTube Logo",
+                    contentDescription = "SnackLink Logo",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(96.dp)
@@ -202,7 +202,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "StreamTube",
+                    text = "SnackLink",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = YtTextPrimary,

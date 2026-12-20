@@ -1091,6 +1091,37 @@ class StreamTubeUnitTest {
         )
         assertEquals(creative.destinationUrl, launchUrl)
         assertTrue(AdScheduleController.isValidConfiguredAdUrl(launchUrl))
+
+        val preservedOnBlocked = com.example.ads.AdPreloadManager.parsePreloadedMetadata(
+            html = blockedHtml,
+            finalUrl = creative.destinationUrl,
+            baseCreative = creative,
+            previousState = parsed,
+        )
+        assertEquals("https://partner.example.com/assets/banner.jpg", preservedOnBlocked.resolvedImageUrl)
+
+        val twitterImgHtml = """
+            <html><head><meta name="twitter:image" content="https://cdn.example.com/us_hero.webp"/></head></html>
+        """.trimIndent()
+        assertEquals(
+            "https://cdn.example.com/us_hero.webp",
+            com.example.ads.AdPreloadManager.extractBestAdImageUrl(twitterImgHtml, "https://partner.example.com/"),
+        )
+
+        val fallbackImgTagHtml = """
+            <html><body>
+              <img src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" />
+              <img src="https://tracker.example.com/1x1_pixel.png" />
+              <img src="https://cdn.example.com/logo.svg" />
+              <img data-src="//cdn.example.com/us_promo_banner.jpg" />
+            </body></html>
+        """.trimIndent()
+        assertEquals(
+            "https://cdn.example.com/us_promo_banner.jpg",
+            com.example.ads.AdPreloadManager.extractBestAdImageUrl(fallbackImgTagHtml, "https://partner.example.com/"),
+        )
+        assertFalse(com.example.ads.AdPreloadManager.isUsableAdImageUrl("https://cdn.example.com/favicon.ico"))
+        assertFalse(com.example.ads.AdPreloadManager.isUsableAdImageUrl("https://cdn.example.com/blank.gif"))
     }
 
     @Test
@@ -1911,6 +1942,18 @@ class StreamTubeUnitTest {
             "Music",
             com.example.data.model.CategoryRecommendationEngine.inferCategoryFromQuery("punjabi song"),
         )
+        assertEquals(
+            "Movies",
+            com.example.data.model.CategoryRecommendationEngine.inferCategoryFromQuery("film"),
+        )
+        assertEquals(
+            "Music",
+            com.example.data.model.CategoryRecommendationEngine.inferCategoryFromQuery("gane"),
+        )
+        assertEquals(
+            "Dramas",
+            com.example.data.model.CategoryRecommendationEngine.inferCategoryFromQuery("natak"),
+        )
 
         val workVideo = com.example.data.model.VideoPost(
             id = "v_work",
@@ -2035,62 +2078,11 @@ class StreamTubeUnitTest {
     }
 
     @Test
-    fun `includes all 28 curated Indian Music, Drama, and Movie channels with in_m3u merge and safe portal routing`() {
+    fun `removes built-in Indian TV channels while keeping safe portal routing helpers`() {
         val indian = com.example.data.tv.TvChannelCatalog.INDIAN_FEATURED_CHANNELS
-        assertEquals(28, indian.size)
-        assertTrue(indian.all { it.country == com.example.data.tv.TvCountry.INDIA })
-        assertTrue(indian.any { it.name == "MH One Music" && it.category == "Music" })
-        assertTrue(indian.any { it.name == "Songdew TV" && it.category == "Music" })
-        assertTrue(indian.any { it.name == "JioTV Music" && it.category == "Music" })
-        assertTrue(indian.any { it.name == "StarPlus" && it.category == "Dramas" })
-        assertTrue(indian.any { it.name == "Dangal TV" && it.category == "Dramas" })
-        assertTrue(indian.any { it.name == "B4U Movies" && it.category == "Movies" })
-        assertTrue(indian.any { it.name == "Goldmines" && it.category == "Movies" })
-
-        assertEquals(
-            "https://iptv-org.github.io/iptv/countries/in.m3u",
-            com.example.data.tv.TvChannelCatalog.INDIA_IPTV_PLAYLIST_URL,
-        )
-
-        val indiaOnly = com.example.data.tv.TvChannelCatalog.filterChannels(
-            regionFilter = com.example.data.tv.TvRegionFilter.INDIA,
-            playlistChannels = indian,
-        )
-        assertEquals(28, indiaOnly.size)
-
-        val dramasOnly = com.example.data.tv.TvChannelCatalog.filterChannels(
-            regionFilter = com.example.data.tv.TvRegionFilter.DRAMAS,
-            playlistChannels = indian,
-        )
-        assertEquals(13, dramasOnly.size)
-
-        val moviesOnly = com.example.data.tv.TvChannelCatalog.filterChannels(
-            regionFilter = com.example.data.tv.TvRegionFilter.MOVIES,
-            playlistChannels = indian,
-        )
-        assertEquals(12, moviesOnly.size)
-
-        // Portal URLs use in-app LiveTvWebStreamView rather than failing ExoPlayer, while .m3u8 streams use ExoPlayer
-        val starPlus = indian.first { it.name == "StarPlus" }
-        assertTrue(com.example.data.tv.TvChannelCatalog.isKnownWebPortalUrl(starPlus.primaryStreamUrl))
-        assertFalse(com.example.data.tv.TvChannelCatalog.shouldUseExoPlayerForUrl(starPlus, starPlus.primaryStreamUrl))
-
-        val dangalIptv = com.example.data.tv.TvChannelCatalog.parseM3uPlaylist(
-            rawText = """
-                #EXTM3U
-                #EXTINF:-1 tvg-logo="https://img.example.in/dangal.png" group-title="Dramas",Dangal TV HD
-                https://cdn.example.in/dangal/playlist.m3u8
-            """.trimIndent(),
-            country = com.example.data.tv.TvCountry.INDIA,
-        )
-        val merged = com.example.data.tv.TvChannelCatalog.mergeIndianFeaturedWithIptv(
-            featured = indian,
-            indiaIptv = dangalIptv,
-        )
-        val mergedDangal = merged.first { it.name == "Dangal TV" }
-        assertEquals("https://cdn.example.in/dangal/playlist.m3u8", mergedDangal.primaryStreamUrl)
-        assertEquals("https://www.dangaltv.in", mergedDangal.fallbackStreamUrl)
-        assertTrue(com.example.data.tv.TvChannelCatalog.shouldUseExoPlayerForUrl(mergedDangal, mergedDangal.primaryStreamUrl))
+        assertTrue(indian.isEmpty())
+        assertTrue(com.example.data.tv.TvChannelCatalog.isKnownWebPortalUrl("https://www.hotstar.com"))
+        assertTrue(com.example.data.tv.TvChannelCatalog.isDirectMediaStreamUrl("https://cdn.example.in/dangal/playlist.m3u8"))
     }
 
     @Test
@@ -2120,40 +2112,12 @@ class StreamTubeUnitTest {
     }
 
     @Test
-    fun `includes curated Pakistan, India, and USA Live TV channels with country filtering and portal routing`() {
-        val allCurated = com.example.data.tv.TvChannelCatalog.ALL_CURATED_FEATURED_CHANNELS
-        assertEquals(35, allCurated.size)
-
-        val pk = com.example.data.tv.TvChannelCatalog.filterChannels(
-            regionFilter = com.example.data.tv.TvRegionFilter.PAKISTAN,
-            playlistChannels = allCurated,
-        )
-        assertEquals(3, pk.size)
-        assertTrue(pk.any { it.name == "ARY Digital" && it.primaryStreamUrl == "https://arydigital.tv" })
-        assertTrue(pk.any { it.name == "HUM TV" && it.primaryStreamUrl == "https://hum.tv" })
-        assertTrue(pk.any { it.name == "Geo News" && it.primaryStreamUrl == "https://www.geo.tv" })
-
-        val usa = com.example.data.tv.TvChannelCatalog.filterChannels(
-            regionFilter = com.example.data.tv.TvRegionFilter.USA,
-            playlistChannels = allCurated,
-        )
-        assertEquals(4, usa.size)
-        assertTrue(usa.any { it.name == "ABC News Live" && it.primaryStreamUrl == "https://abcnews.go.com/Live" })
-        assertTrue(usa.any { it.name == "CBS News" && it.primaryStreamUrl == "https://www.cbsnews.com/live" })
-        assertTrue(usa.any { it.name == "NBC News NOW" && it.primaryStreamUrl == "https://www.nbcnews.com/now" })
-        assertTrue(usa.any { it.name == "Pluto TV (USA Channels)" && it.primaryStreamUrl == "https://pluto.tv" })
-
-        assertEquals(
-            "https://iptv-org.github.io/iptv/countries/us.m3u",
-            com.example.data.tv.TvChannelCatalog.USA_IPTV_PLAYLIST_URL,
-        )
-
-        val geo = pk.first { it.name == "Geo News" }
-        val pluto = usa.first { it.name == "Pluto TV (USA Channels)" }
-        assertTrue(com.example.data.tv.TvChannelCatalog.isKnownWebPortalUrl(geo.primaryStreamUrl))
-        assertTrue(com.example.data.tv.TvChannelCatalog.isKnownWebPortalUrl(pluto.primaryStreamUrl))
-        assertFalse(com.example.data.tv.TvChannelCatalog.shouldUseExoPlayerForUrl(geo, geo.primaryStreamUrl))
-        assertFalse(com.example.data.tv.TvChannelCatalog.shouldUseExoPlayerForUrl(pluto, pluto.primaryStreamUrl))
+    fun `removes all built-in Pakistan, India, and USA curated TV channels`() {
+        assertTrue(com.example.data.tv.TvChannelCatalog.ALL_CURATED_FEATURED_CHANNELS.isEmpty())
+        assertTrue(com.example.data.tv.TvChannelCatalog.FEATURED_PAKISTAN_CHANNELS.isEmpty())
+        assertTrue(com.example.data.tv.TvChannelCatalog.INDIAN_FEATURED_CHANNELS.isEmpty())
+        assertTrue(com.example.data.tv.TvChannelCatalog.FEATURED_USA_CHANNELS.isEmpty())
+        assertTrue(com.example.data.tv.TvChannelCatalog.initialPlayableFeaturedChannels().isEmpty())
     }
 
     @Test
@@ -2410,11 +2374,24 @@ class StreamTubeUnitTest {
             """.trimIndent(),
             country = com.example.data.tv.TvCountry.PAKISTAN,
         )
+        val sampleFeatured = listOf(
+            com.example.data.tv.TvChannelItem(
+                id = "pk_hum_tv",
+                name = "HUM TV",
+                shortTag = "HUM",
+                country = com.example.data.tv.TvCountry.PAKISTAN,
+                category = "Dramas",
+                language = "Pakistan • Urdu",
+                primaryStreamUrl = "https://hum.tv",
+                fallbackStreamUrl = "https://hum.tv/live",
+                accentHex = 0xFF8E24AA,
+            ),
+        )
         val mergedPk = com.example.data.tv.TvChannelCatalog.mergeFeaturedWithIptv(
-            featured = com.example.data.tv.TvChannelCatalog.FEATURED_PAKISTAN_CHANNELS,
+            featured = sampleFeatured,
             iptvList = pkM3u,
         )
-        assertEquals(3, mergedPk.size)
+        assertEquals(1, mergedPk.size)
         val hum = mergedPk.first { it.name == "HUM TV" }
         assertEquals("https://cdn.example.pk/hum/live.m3u8", hum.primaryStreamUrl)
         assertEquals("https://hum.tv/live", hum.fallbackStreamUrl)
@@ -2769,15 +2746,13 @@ class StreamTubeUnitTest {
     @Test
     fun `excludes unplayable DRM portals from playable TV lists while preserving smooth buffers`() {
         val playable = com.example.data.tv.TvChannelCatalog.initialPlayableFeaturedChannels()
-        assertTrue(playable.isNotEmpty())
-        assertTrue(playable.none { com.example.data.tv.TvChannelCatalog.isKnownDrmOrLoginLockedPortal(it.primaryStreamUrl) })
-        assertTrue(playable.all { com.example.data.tv.TvChannelCatalog.shouldUseExoPlayerForUrl(it, it.primaryStreamUrl) })
+        assertTrue(playable.isEmpty())
 
         val merged = com.example.data.tv.TvChannelCatalog.mergeFeaturedWithIptv(
             featured = com.example.data.tv.TvChannelCatalog.INDIAN_FEATURED_CHANNELS,
             iptvList = emptyList(),
         )
-        assertTrue(merged.none { com.example.data.tv.TvChannelCatalog.isKnownDrmOrLoginLockedPortal(it.primaryStreamUrl) })
+        assertTrue(merged.isEmpty())
 
         val m3uWithDrmAndClean = """
             #EXTM3U
@@ -3496,6 +3471,114 @@ class StreamTubeUnitTest {
             ),
         )
     }
+
+    @Test
+    fun `canonical video link deduplication blocks double links across url variants`() {
+        val watchKey = com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+            youtubeUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc123",
+        )
+        val shortKey = com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+            youtubeUrl = "https://youtu.be/dQw4w9WgXcQ?t=42",
+        )
+        val shortsKey = com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+            youtubeUrl = "https://youtube.com/shorts/dQw4w9WgXcQ",
+        )
+        assertEquals("yt:dqw4w9wgxcq", watchKey)
+        assertEquals(watchKey, shortKey)
+        assertEquals(watchKey, shortsKey)
+
+        val docA = com.example.data.model.SocialMediaLinkHelper.canonicalVideoDocId(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+        val docB = com.example.data.model.SocialMediaLinkHelper.canonicalVideoDocId(
+            "https://youtu.be/dQw4w9WgXcQ",
+        )
+        assertEquals(docA, docB)
+
+        val v1 = com.example.data.model.VideoPost(
+            id = "vid_old",
+            youtubeUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            youtubeVideoId = "dQw4w9WgXcQ",
+            title = "First Copy",
+            viewsCount = 10L,
+            durationText = "",
+        )
+        val v2 = com.example.data.model.VideoPost(
+            id = "vid_dup",
+            youtubeUrl = "https://youtu.be/dQw4w9WgXcQ",
+            youtubeVideoId = "dQw4w9WgXcQ",
+            title = "Second Copy",
+            viewsCount = 25L,
+            durationText = "3:33",
+        )
+        val v3 = com.example.data.model.VideoPost(
+            id = "vid_other",
+            youtubeUrl = "https://www.youtube.com/watch?v=9bZkp7q19f0",
+            youtubeVideoId = "9bZkp7q19f0",
+            title = "Different Video",
+        )
+        val deduped = com.example.data.model.deduplicateVideosByCanonicalLink(listOf(v1, v2, v3))
+        assertEquals(2, deduped.size)
+        assertEquals(25L, deduped.first().viewsCount)
+        assertEquals("3:33", deduped.first().durationText)
+    }
+
+    @Test
+    fun `ram budget guard triggers trim under 500 MB limit`() {
+        assertEquals(500L * 1024L * 1024L, DevicePerformanceTier.APP_MAX_RAM_BUDGET_BYTES)
+        assertFalse(DevicePerformanceTier.shouldTrimForRamBudget(250L * 1024L * 1024L))
+        assertTrue(DevicePerformanceTier.shouldTrimForRamBudget(400L * 1024L * 1024L))
+        assertTrue(DevicePerformanceTier.shouldTrimForRamBudget(500L * 1024L * 1024L))
+    }
+
+    @Test
+    fun `detects generic placeholder titles, decodes html entities, and caches real video titles`() {
+        val fetcher = com.example.data.network.YouTubeMetadataFetcher
+        assertTrue(fetcher.isGenericPlaceholderTitle(null))
+        assertTrue(fetcher.isGenericPlaceholderTitle(""))
+        assertTrue(fetcher.isGenericPlaceholderTitle("   "))
+        assertTrue(fetcher.isGenericPlaceholderTitle("YouTube Video"))
+        assertTrue(fetcher.isGenericPlaceholderTitle("YouTube Video (dQw4w9WgXcQ)"))
+        assertTrue(fetcher.isGenericPlaceholderTitle("YouTube Short"))
+        assertTrue(fetcher.isGenericPlaceholderTitle("YouTube Live"))
+        assertTrue(fetcher.isGenericPlaceholderTitle("Video"))
+        assertTrue(fetcher.isGenericPlaceholderTitle("TikTok Video"))
+        assertFalse(fetcher.isGenericPlaceholderTitle("SAKHIYAN 2.0 - BELLBOTTOM"))
+
+        assertEquals(
+            "Tom & Jerry's Best Moments",
+            fetcher.parseHtmlTitle("<title>Tom &amp; Jerry&#x27;s Best Moments - YouTube</title>"),
+        )
+        assertNull(fetcher.parseHtmlTitle("<title>YouTube</title>"))
+
+        val testId = "tStT1tL3999"
+        fetcher.cacheResolvedTitle("https://www.youtube.com/watch?v=$testId", "YouTube Video")
+        assertNull(fetcher.getCachedTitle(testId))
+
+        fetcher.cacheResolvedTitle("https://youtu.be/$testId", "SAKHIYAN 2.0 - BELLBOTTOM")
+        assertEquals("SAKHIYAN 2.0 - BELLBOTTOM", fetcher.getCachedTitle(testId))
+        assertEquals(
+            "SAKHIYAN 2.0 - BELLBOTTOM",
+            fetcher.getCachedTitle("https://www.youtube.com/watch?v=$testId"),
+        )
+
+        val realCopy = com.example.data.model.VideoPost(
+            id = "vid_real",
+            youtubeUrl = "https://www.youtube.com/watch?v=$testId",
+            youtubeVideoId = testId,
+            title = "SAKHIYAN 2.0 - BELLBOTTOM",
+            durationText = "",
+        )
+        val placeholderCopy = com.example.data.model.VideoPost(
+            id = "vid_ph",
+            youtubeUrl = "https://youtu.be/$testId",
+            youtubeVideoId = testId,
+            title = "YouTube Video",
+            durationText = "3:42",
+        )
+        val deduped = com.example.data.model.deduplicateVideosByCanonicalLink(listOf(realCopy, placeholderCopy))
+        assertEquals(1, deduped.size)
+        assertEquals("SAKHIYAN 2.0 - BELLBOTTOM", deduped.first().title)
+        assertEquals("3:42", deduped.first().durationText)
+    }
 }
-
-

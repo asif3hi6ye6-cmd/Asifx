@@ -152,121 +152,19 @@ object TvChannelCatalog {
         accentHex = accentHex,
     )
 
-    val INDIAN_FEATURED_CHANNELS: List<TvChannelItem> = listOf(
-        // Music
-        indianChannel("in_mh_one_music", "MH One Music", "MH1", "Music", "https://music.mhone.in", 0xFFE66B00),
-        indianChannel("in_songdew_tv", "Songdew TV", "SNDEW", "Music", "https://www.songdew.com/songdew-tv", 0xFF8E24AA),
-        indianChannel("in_jiotv_music", "JioTV Music", "JIOM", "Music", "https://www.jiotv.com", 0xFF1E6BF1),
-        // Dramas
-        indianChannel("in_starplus", "StarPlus", "STAR+", "Dramas", "https://www.hotstar.com", 0xFF1E6BF1),
-        indianChannel("in_star_bharat", "Star Bharat", "STBHR", "Dramas", "https://www.hotstar.com", 0xFFE50914),
-        indianChannel("in_star_utsav", "Star Utsav", "STUTS", "Dramas", "https://www.hotstar.com", 0xFFE66B00),
-        indianChannel("in_sony_set", "Sony SET", "SET", "Dramas", "https://www.sonyliv.com", 0xFF00897B),
-        indianChannel("in_sony_sab", "Sony SAB", "SAB", "Dramas", "https://www.sonyliv.com", 0xFF8E24AA),
-        indianChannel("in_sony_pal", "Sony Pal", "PAL", "Dramas", "https://www.sonyliv.com", 0xFFD81B60),
-        indianChannel("in_zee_tv", "Zee TV", "ZEE", "Dramas", "https://www.zee5.com", 0xFF8E24AA),
-        indianChannel("in_zee_anmol", "Zee Anmol", "ZANM", "Dramas", "https://www.zee5.com", 0xFFD81B60),
-        indianChannel("in_and_tv", "&TV", "&TV", "Dramas", "https://www.zee5.com", 0xFFE50914),
-        indianChannel("in_colors_tv", "Colors TV", "COLORS", "Dramas", "https://www.hotstar.com", 0xFFE66B00),
-        indianChannel("in_colors_rishtey", "Colors Rishtey", "RISHTY", "Dramas", "https://www.hotstar.com", 0xFFD81B60),
-        indianChannel("in_dangal_tv", "Dangal TV", "DANGAL", "Dramas", "https://www.dangaltv.in", 0xFFE50914),
-        indianChannel("in_shemaroo_tv", "Shemaroo TV", "SHMR", "Dramas", "https://www.shemaroome.com", 0xFFE66B00),
-        // Movies
-        indianChannel("in_star_gold", "Star Gold", "STGLD", "Movies", "https://www.hotstar.com", 0xFFE66B00),
-        indianChannel("in_star_gold_select", "Star Gold Select", "SGSEL", "Movies", "https://www.hotstar.com", 0xFF1E6BF1),
-        indianChannel("in_utv_movies", "UTV Movies", "UTV", "Movies", "https://www.hotstar.com", 0xFFD81B60),
-        indianChannel("in_sony_max", "Sony MAX", "MAX", "Movies", "https://www.sonyliv.com", 0xFF1E6BF1),
-        indianChannel("in_sony_wah", "Sony Wah", "WAH", "Movies", "https://www.sonyliv.com", 0xFF0D8A4E),
-        indianChannel("in_zee_cinema", "Zee Cinema", "ZCIN", "Movies", "https://www.zee5.com", 0xFFE50914),
-        indianChannel("in_and_pictures", "&pictures", "&PIC", "Movies", "https://www.zee5.com", 0xFF8E24AA),
-        indianChannel("in_zee_anmol_cinema", "Zee Anmol Cinema", "ZACIN", "Movies", "https://www.zee5.com", 0xFF00897B),
-        indianChannel("in_colors_cineplex", "Colors Cineplex", "CINEP", "Movies", "https://www.hotstar.com", 0xFFD81B60),
-        indianChannel("in_b4u_movies", "B4U Movies", "B4UM", "Movies", "https://www.b4umovies.in", 0xFFE66B00),
-        indianChannel("in_b4u_kadak", "B4U Kadak", "B4UK", "Movies", "https://www.b4umovies.in", 0xFFE50914),
-        indianChannel("in_goldmines", "Goldmines", "GOLDM", "Movies", "https://www.goldmines.co.in", 0xFFD81B60),
-    )
+    val INDIAN_FEATURED_CHANNELS: List<TvChannelItem> = emptyList()
 
-    private fun curatedChannel(
-        id: String,
-        name: String,
-        shortTag: String,
-        country: TvCountry,
-        category: String,
-        language: String,
-        url: String,
-        accentHex: Long,
-        fallbackUrl: String = url,
-    ): TvChannelItem = TvChannelItem(
-        id = id,
-        name = name,
-        shortTag = shortTag,
-        country = country,
-        category = category,
-        language = language,
-        primaryStreamUrl = url,
-        fallbackStreamUrl = fallbackUrl,
-        logoUrl = "",
-        isFreeDataFriendly = true,
-        isIptvPlaylist = false,
-        isCustomLink = false,
-        accentHex = accentHex,
-    )
+    val FEATURED_PAKISTAN_CHANNELS: List<TvChannelItem> = emptyList()
 
-    val FEATURED_PAKISTAN_CHANNELS: List<TvChannelItem> = listOf(
-        curatedChannel("pk_ary_digital", "ARY Digital", "ARY", TvCountry.PAKISTAN, "Dramas", "Pakistan • Urdu", "https://arydigital.tv", 0xFF0A6E3D, "https://arydigital.tv/live/"),
-        curatedChannel("pk_hum_tv", "HUM TV", "HUM", TvCountry.PAKISTAN, "Dramas", "Pakistan • Urdu", "https://hum.tv", 0xFF8E24AA, "https://hum.tv/live"),
-        curatedChannel("pk_geo_news", "Geo News", "GEO", TvCountry.PAKISTAN, "News", "Pakistan • Urdu", "https://www.geo.tv", 0xFF1E6BF1, "https://live.geo.tv/"),
-    )
+    val FEATURED_USA_CHANNELS: List<TvChannelItem> = emptyList()
 
-    val FEATURED_USA_CHANNELS: List<TvChannelItem> = listOf(
-        curatedChannel("us_abc_news_live", "ABC News Live", "ABC", TvCountry.USA, "News", "USA • English", "https://abcnews.go.com/Live", 0xFF1E56A0),
-        curatedChannel("us_cbs_news", "CBS News", "CBS", TvCountry.USA, "News", "USA • English", "https://www.cbsnews.com/live", 0xFF00897B),
-        curatedChannel("us_nbc_news_now", "NBC News NOW", "NBC", TvCountry.USA, "News", "USA • English", "https://www.nbcnews.com/now", 0xFF1E6BF1),
-        curatedChannel("us_pluto_tv", "Pluto TV (USA Channels)", "PLUTO", TvCountry.USA, "Entertainment & Movies", "USA • English", "https://pluto.tv", 0xFFE66B00),
-    )
+    val ALL_CURATED_FEATURED_CHANNELS: List<TvChannelItem> = emptyList()
 
-    val ALL_CURATED_FEATURED_CHANNELS: List<TvChannelItem>
-        get() = FEATURED_PAKISTAN_CHANNELS + INDIAN_FEATURED_CHANNELS + FEATURED_USA_CHANNELS
+    private val VERIFIED_DIRECT_HLS_MAP: Map<String, Pair<String, String>> = emptyMap()
 
-    private val VERIFIED_DIRECT_HLS_MAP: Map<String, Pair<String, String>> = mapOf(
-        "abcnewslive" to (
-            "https://content.uplynk.com/channel/3324f2467c414329b3b0cc5cd987b6be.m3u8" to
-                "https://abcnews-streams.akamaized.net/hls/live/2023565/abcnewshudson6/master_4000.m3u8"
-            ),
-        "cbsnews" to (
-            "https://cfd-v4-service-channel-stitcher-use1-1.prd.pluto.tv/stitch/hls/channel/5a6b92f6e22a617379789618/master.m3u8" to
-                "https://cfd-v4-service-channel-stitcher-use1-1.prd.pluto.tv/stitch/hls/channel/5a6b92f6e22a617379789618/master.m3u8"
-            ),
-        "nbcnewsnow" to (
-            "https://d1bl6tskrpq9ze.cloudfront.net/hls/master.m3u8?ads.xumo_channelId=99984003" to
-                "https://d1bl6tskrpq9ze.cloudfront.net/hls/master.m3u8?ads.xumo_channelId=99984003"
-            ),
-        "aajtak" to (
-            "https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8" to
-                "https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8"
-            ),
-    )
+    private fun upgradeWithVerifiedDirectHls(channel: TvChannelItem): TvChannelItem = channel
 
-    private fun upgradeWithVerifiedDirectHls(channel: TvChannelItem): TvChannelItem {
-        if (channel.isCustomLink || shouldUseExoPlayerForUrl(channel, channel.primaryStreamUrl)) {
-            return channel
-        }
-        val key = normalizeChannelMatchKey(channel.name)
-        val verified = VERIFIED_DIRECT_HLS_MAP[key] ?: return channel
-        return channel.copy(
-            primaryStreamUrl = verified.first,
-            fallbackStreamUrl = verified.second,
-            isIptvPlaylist = true,
-        )
-    }
-
-    fun initialPlayableFeaturedChannels(): List<TvChannelItem> =
-        ALL_CURATED_FEATURED_CHANNELS
-            .map { upgradeWithVerifiedDirectHls(it) }
-            .filter { ch ->
-                ch.isCustomLink ||
-                    (!isKnownDrmOrLoginLockedPortal(ch.primaryStreamUrl) && shouldUseExoPlayerForUrl(ch, ch.primaryStreamUrl))
-            }
+    fun initialPlayableFeaturedChannels(): List<TvChannelItem> = emptyList()
 
     private val KNOWN_WEB_PORTAL_HOSTS = listOf(
         "arydigital.tv",
@@ -771,15 +669,19 @@ object TvChannelCatalog {
         )
     }
 
+    fun clearLegacyIptvCacheFiles(context: Context?) {
+        if (context == null) return
+        listOf(CACHE_FILE_NAME, IN_CACHE_FILE_NAME, US_CACHE_FILE_NAME, GLOBAL_NEWS_CACHE_FILE_NAME).forEach { fileName ->
+            runCatching {
+                val f = File(context.filesDir, fileName)
+                if (f.exists()) f.delete()
+            }
+        }
+    }
+
     fun readCachedPakistanIptvChannels(context: Context?): List<TvChannelItem> {
-        val pkCached = readCachedCountryChannels(context, CACHE_FILE_NAME, TvCountry.PAKISTAN, maxChannels = 200)
-        val inCached = readCachedCountryChannels(context, IN_CACHE_FILE_NAME, TvCountry.INDIA, maxChannels = 180)
-        val usCached = readCachedCountryChannels(context, US_CACHE_FILE_NAME, TvCountry.USA, maxChannels = 60)
-        val globalCached = readCachedCountryChannels(context, GLOBAL_NEWS_CACHE_FILE_NAME, TvCountry.USA, maxChannels = 60)
-        val mergedPk = mergeFeaturedWithIptv(FEATURED_PAKISTAN_CHANNELS, pkCached)
-        val mergedIndia = mergeFeaturedWithIptv(INDIAN_FEATURED_CHANNELS, inCached)
-        val mergedUsa = mergeFeaturedWithIptv(FEATURED_USA_CHANNELS, usCached + globalCached)
-        return interleaveCountries(mergedPk, mergedIndia, mergedUsa)
+        clearLegacyIptvCacheFiles(context)
+        return emptyList()
     }
 
     private fun interleaveCountries(
@@ -812,107 +714,8 @@ object TvChannelCatalog {
 
     suspend fun fetchPakistanIptvChannels(context: Context?): Result<List<TvChannelItem>> =
         withContext(Dispatchers.IO) {
-            runCatching {
-                coroutineScope {
-                    val pkDeferred = async {
-                        runCatching {
-                            val raw = downloadTextWithRedirects(PAKISTAN_IPTV_PLAYLIST_URL)
-                            val parsed = parseM3uPlaylist(
-                                rawText = raw,
-                                country = TvCountry.PAKISTAN,
-                                markAsCustom = false,
-                                markAsIptvPlaylist = true,
-                                maxChannels = 200,
-                            )
-                            if (parsed.isNotEmpty() && context != null) {
-                                runCatching {
-                                    File(context.filesDir, CACHE_FILE_NAME).writeText(raw, Charsets.UTF_8)
-                                }
-                            }
-                            parsed
-                        }.getOrElse {
-                            readCachedCountryChannels(context, CACHE_FILE_NAME, TvCountry.PAKISTAN, maxChannels = 200)
-                        }
-                    }
-                    val inDeferred = async {
-                        runCatching {
-                            val raw = downloadTextWithRedirects(INDIA_IPTV_PLAYLIST_URL)
-                            val parsed = parseM3uPlaylist(
-                                rawText = raw,
-                                country = TvCountry.INDIA,
-                                markAsCustom = false,
-                                markAsIptvPlaylist = true,
-                                maxChannels = 180,
-                            )
-                            if (parsed.isNotEmpty() && context != null) {
-                                runCatching {
-                                    File(context.filesDir, IN_CACHE_FILE_NAME).writeText(raw, Charsets.UTF_8)
-                                }
-                            }
-                            parsed
-                        }.getOrElse {
-                            readCachedCountryChannels(context, IN_CACHE_FILE_NAME, TvCountry.INDIA, maxChannels = 180)
-                        }
-                    }
-                    val usDeferred = async {
-                        runCatching {
-                            val raw = downloadTextWithRedirects(USA_IPTV_PLAYLIST_URL)
-                            val parsed = parseM3uPlaylist(
-                                rawText = raw,
-                                country = TvCountry.USA,
-                                markAsCustom = false,
-                                markAsIptvPlaylist = true,
-                                maxChannels = 60,
-                            )
-                            if (parsed.isNotEmpty() && context != null) {
-                                runCatching {
-                                    File(context.filesDir, US_CACHE_FILE_NAME).writeText(raw, Charsets.UTF_8)
-                                }
-                            }
-                            parsed
-                        }.getOrElse {
-                            readCachedCountryChannels(context, US_CACHE_FILE_NAME, TvCountry.USA, maxChannels = 60)
-                        }
-                    }
-
-                    val globalNewsDeferred = async {
-                        runCatching {
-                            val raw = runCatching {
-                                downloadTextWithRedirects(GLOBAL_NEWS_IPTV_PLAYLIST_URL)
-                            }.getOrElse {
-                                downloadTextWithRedirects(FREE_TV_PLAYLIST_URL)
-                            }
-                            val parsed = parseM3uPlaylist(
-                                rawText = raw,
-                                country = TvCountry.USA,
-                                markAsCustom = false,
-                                markAsIptvPlaylist = true,
-                                maxChannels = 60,
-                            ).filterNot { it.isGeoOrScheduleLimited }
-                            if (parsed.isNotEmpty() && context != null) {
-                                runCatching {
-                                    File(context.filesDir, GLOBAL_NEWS_CACHE_FILE_NAME).writeText(raw, Charsets.UTF_8)
-                                }
-                            }
-                            parsed
-                        }.getOrElse {
-                            readCachedCountryChannels(context, GLOBAL_NEWS_CACHE_FILE_NAME, TvCountry.USA, maxChannels = 60)
-                                .filterNot { it.isGeoOrScheduleLimited }
-                        }
-                    }
-
-                    val pkChannels = pkDeferred.await()
-                    val inChannels = inDeferred.await()
-                    val usChannels = usDeferred.await()
-                    val globalNewsChannels = globalNewsDeferred.await()
-                    val mergedPk = mergeFeaturedWithIptv(FEATURED_PAKISTAN_CHANNELS, pkChannels)
-                    val mergedIndia = mergeFeaturedWithIptv(INDIAN_FEATURED_CHANNELS, inChannels)
-                    val mergedUsa = mergeFeaturedWithIptv(FEATURED_USA_CHANNELS, usChannels + globalNewsChannels)
-                    val combined = interleaveCountries(mergedPk, mergedIndia, mergedUsa)
-                    require(combined.isNotEmpty()) { "No playable channels found" }
-                    combined
-                }
-            }
+            clearLegacyIptvCacheFiles(context)
+            Result.success(emptyList())
         }
 
     private fun downloadTextWithRedirects(startUrl: String): String {

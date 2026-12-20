@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">StreamTube</string>
+    <string name="app_name">SnackLink</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="audio_notification_channel_name">Background Audio Playback</string>
 </resources>

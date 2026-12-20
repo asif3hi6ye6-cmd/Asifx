@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.credentials.CredentialManager
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -473,6 +475,7 @@ private fun StreamTubeAuthenticatedShell(
     val mutedBellChannelIds by viewModel.mutedBellChannelIds.collectAsStateWithLifecycle()
     val seenNotificationIds by viewModel.seenNotificationIds.collectAsStateWithLifecycle()
     val userDefaultCreatorAd by viewModel.userDefaultCreatorAdFlow.collectAsStateWithLifecycle()
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
 
     val userProfile = (userProfileState as? UiState.Success)?.data
     val allVideos = (videosState as? UiState.Success)?.data.orEmpty()
@@ -516,6 +519,7 @@ private fun StreamTubeAuthenticatedShell(
     var preferLocalPlayback by remember { mutableStateOf(false) }
     var showCommentsSheet by remember { mutableStateOf(false) }
     var showLinkYouTubeDialog by remember { mutableStateOf(false) }
+    var showQuickPasteLinkDialog by remember { mutableStateOf(false) }
     var manualDownloaderUrl by remember { mutableStateOf<String?>(null) }
     var isPlayerMinimized by rememberSaveable { mutableStateOf(false) }
     var handledOfflineDownloadsRedirect by rememberSaveable { mutableStateOf(false) }
@@ -786,9 +790,18 @@ private fun StreamTubeAuthenticatedShell(
         AdPreloadManager.start(context)
     }
 
-    val activeVideo = remember(activeVideoId, allVideos, offlineFallbackVideo) {
+    val activeVideo = remember(activeVideoId, allVideos, offlineFallbackVideo, titleOverrides) {
         activeVideoId?.let { id ->
-            allVideos.firstOrNull { it.id == id } ?: offlineFallbackVideo?.takeIf { it.id == id }
+            val base = allVideos.firstOrNull { it.id == id } ?: offlineFallbackVideo?.takeIf { it.id == id }
+            if (base != null && com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(base.title)) {
+                val resolved = titleOverrides[base.id]
+                    ?.takeIf { !com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                    ?: titleOverrides[base.youtubeVideoId]
+                        ?.takeIf { !com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(it) }
+                if (resolved != null && resolved != base.title) base.copy(title = resolved) else base
+            } else {
+                base
+            }
         }
     }
     val missingDurationVideos = remember(allVideos) {
@@ -804,6 +817,24 @@ private fun StreamTubeAuthenticatedShell(
     LaunchedEffect(missingDurationIdsKey, isOnline) {
         if (isOnline && missingDurationVideos.isNotEmpty()) {
             viewModel.backfillMissingDurationsStaggered(missingDurationVideos)
+        }
+    }
+    val missingTitleVideos = remember(allVideos) {
+        allVideos
+            .asSequence()
+            .filter {
+                com.example.data.network.YouTubeMetadataFetcher.isGenericPlaceholderTitle(it.title) &&
+                    YouTubeLinkParser.parse(it.youtubeUrl) != null
+            }
+            .take(6)
+            .toList()
+    }
+    val missingTitleIdsKey = remember(missingTitleVideos) {
+        missingTitleVideos.map { it.id }
+    }
+    LaunchedEffect(missingTitleIdsKey, isOnline) {
+        if (isOnline && missingTitleVideos.isNotEmpty()) {
+            viewModel.backfillMissingTitlesStaggered(missingTitleVideos)
         }
     }
 
@@ -1353,6 +1384,15 @@ private fun StreamTubeAuthenticatedShell(
             ) {
                     // Base layer: keeps Home / Shorts / Subscriptions / You mounted so Back navigation is 0ms instant
                     if (currentTab == MainTab.PUBLISH) {
+                        val existingVideoKeys = remember(allVideos) {
+                            allVideos.map {
+                                com.example.data.model.SocialMediaLinkHelper.canonicalUniqueVideoKey(
+                                    youtubeUrl = it.youtubeUrl,
+                                    youtubeVideoId = it.youtubeVideoId,
+                                    fallbackId = it.id,
+                                )
+                            }.toHashSet()
+                        }
                         PublishLinkScreen(
                             isPublishing = isPublishing,
                             initialMode = publishInitialMode,
@@ -1363,6 +1403,7 @@ private fun StreamTubeAuthenticatedShell(
                             onQuickDownloadUrl = openQuickDownloader,
                             savedDefaultCreatorAdUrl = userDefaultCreatorAd.adUrl,
                             savedDefaultCreatorAdTitle = userDefaultCreatorAd.adTitle,
+                            existingVideoKeys = existingVideoKeys,
                             onClose = {
                                 viewModel.clearPublishError()
                                 currentTab = previousTabBeforePublish
@@ -1421,7 +1462,7 @@ private fun StreamTubeAuthenticatedShell(
                             initialValue = emptyMap<String, Int>() to emptySet<String>(),
                             key1 = libraryEntries.size,
                             key2 = allVideos.size,
-                            key3 = Triple(selectedCategory, activeVideo?.id, audioPlayingVideo?.id) to
+                            key3 = (selectedCategory to audioPlayingVideo?.id) to
                                 (recentSearchTerms.size to recentInterestVideos.size),
                         ) {
                             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -1488,6 +1529,7 @@ private fun StreamTubeAuthenticatedShell(
                                         onQuickDownloadWithQuality = instantDownloadUrlWithQuality,
                                         onQuickDownloadOptionsUrl = openQuickDownloader,
                                         onQuickWatchUrl = openUrlDirectlyInApp,
+                                        onPasteLinkClick = { showQuickPasteLinkDialog = true },
                                         onOpenSponsoredAd = openNextSponsoredAd,
                                         onOpenTvChannels = {
                                             liveTvHubMode = 0
@@ -1592,79 +1634,58 @@ private fun StreamTubeAuthenticatedShell(
                                 )
 
                                 MainTab.LIVE_TV -> {
-                                    LaunchedEffect(isOnline) {
-                                        viewModel.pauseChannelHealthProbing()
-                                        if (!isOnline) return@LaunchedEffect
-                                        kotlinx.coroutines.delay(900L)
-                                        if (liveIptvChannels.isEmpty()) {
-                                            viewModel.refreshLiveIptvChannels(forceRefresh = true)
-                                        } else {
-                                            viewModel.checkAllTvChannelsHealth(forceRecheck = false)
-                                        }
-                                    }
-                                    DisposableEffect(Unit) {
-                                        onDispose {
-                                            viewModel.pauseChannelHealthProbing()
-                                        }
-                                    }
-                                    SubscriptionsScreen(
-                                    videosState = videosState,
-                                    channelsState = channelsState,
-                                    libraryEntries = libraryEntries,
-                                    unreadNotificationsCount = unreadNotificationsCount,
-                                    onVideoClick = onOpenVideoDefault,
-                                    onChannelClick = openChannel,
-                                    onMoreVideoClick = onOpenMoreSheet,
-                                    onDownloadVideoClick = onOpenDownloadSheet,
-                                    downloadsCount = downloadedItems.size,
-                                    activeDownloadsCount = activeDownloadsBadgeCount,
-                                    onDownloadsFolderClick = openAllDownloadsFolder,
-                                    isOnline = isOnline,
-                                    hasDataConnection = hasDataConnection,
-                                    onRetryConnectivity = viewModel::refreshNetworkState,
-                                    onLikeVideoClick = onToggleLikeVideo,
-                                    onShareVideoClick = shareVideo,
-                                    onSubscribeVideoClick = subscribeForVideo,
-                                    onSearchClick = onOpenSearchScreen,
-                                    onNotificationsClick = onOpenNotificationsScreen,
-                                    onOpenSponsoredAd = openNextSponsoredAd,
-                                    onTriggerLiveTvAd = triggerLiveTvAd,
-                                    downloadedItems = downloadedItems,
-                                    liveIptvChannels = liveIptvChannels,
-                                    isLoadingIptv = isLoadingIptv,
-                                    iptvError = iptvError,
-                                    onRefreshIptv = { viewModel.refreshLiveIptvChannels(forceRefresh = true) },
-                                    customTvLinks = customTvLinks,
-                                    onWatchTvChannel = openLiveTvPlayer,
-                                    onAddCustomTvLinks = viewModel::addCustomTvLinks,
-                                    onRemoveCustomTvLink = viewModel::removeCustomTvLink,
-                                    onPlayDownloadedOffline = { saved ->
-                                        val offlinePost = allVideos.firstOrNull { it.id == saved.videoId } ?: VideoPost(
-                                            id = saved.videoId,
-                                            channelId = saved.channelId,
-                                            channelName = saved.channelName,
-                                            youtubeUrl = saved.youtubeUrl,
-                                            youtubeVideoId = saved.youtubeVideoId,
-                                            thumbnailUrl = if (saved.youtubeVideoId.isNotBlank()) "https://img.youtube.com/vi/${saved.youtubeVideoId}/hqdefault.jpg" else "",
-                                            title = saved.title,
-                                            category = "Live",
-                                            durationText = saved.durationText,
-                                            videoType = VideoType.VIDEO.name,
-                                        )
-                                        openVideoPlayer(offlinePost, true)
-                                    },
-                                    isAdOverlayVisible = activeAdUrl != null,
-                                    isViewportActive = isLiveTvTabForeground && activeTvChannel == null,
-                                    channelHealthMap = channelHealthMap,
-                                    workingUrlSlotMap = workingUrlSlotMap,
-                                    isCheckingChannels = isCheckingChannels,
-                                    onCheckAllTvChannels = { viewModel.checkAllTvChannelsHealth(forceRecheck = true) },
-                                    onChannelHealthUpdated = viewModel::markChannelHealth,
-                                    onDeleteTvChannel = { ch -> viewModel.deleteTvChannel(ch.id) },
-                                    onOpenTutorial = { showTutorialDialog = true },
-                                    selectedHubMode = liveTvHubMode,
-                                    onSelectedHubModeChange = { liveTvHubMode = it },
-                                )
+                                    DownloadsFolderScreen(
+                                        downloads = downloadedItems,
+                                        activeDownloadsFlow = viewModel.activeDownloads,
+                                        allVideos = allVideos,
+                                        isOnline = isOnline,
+                                        onBack = { currentTab = MainTab.HOME },
+                                        onPlayDownloaded = { video ->
+                                            openVideoPlayer(video, true)
+                                        },
+                                        onOpenInDeviceStorage = openDownloadedInDeviceStorage,
+                                        onDeleteDownload = { item ->
+                                            viewModel.removeVideoDownload(
+                                                VideoPost(
+                                                    id = item.videoId,
+                                                    title = item.title,
+                                                    channelName = item.channelName,
+                                                    youtubeUrl = item.youtubeUrl,
+                                                    youtubeVideoId = item.youtubeVideoId,
+                                                )
+                                            )
+                                        },
+                                        onQuickDownloadUrl = instantDownloadUrl,
+                                        onQuickDownloadWithQuality = instantDownloadUrlWithQuality,
+                                        onQuickDownloadOptionsUrl = openQuickDownloader,
+                                        onQuickWatchUrl = openUrlDirectlyInApp,
+                                        onDismissDownloadSlot = viewModel::dismissDownloadSlot,
+                                        onPauseDownload = viewModel::pauseDownload,
+                                        onResumeDownload = viewModel::resumeDownload,
+                                        onPauseAllDownloads = viewModel::pauseAllDownloads,
+                                        onResumeAllDownloads = viewModel::resumeAllDownloads,
+                                        onOpenDownloadingItem = { dlItem ->
+                                            val matched = allVideos.firstOrNull { it.id == dlItem.videoId }
+                                                ?: if (dlItem.youtubeUrl.isNotBlank() && YouTubeLinkParser.parse(dlItem.youtubeUrl) != null) {
+                                                    VideoPost(
+                                                        id = dlItem.videoId,
+                                                        channelName = dlItem.channelName.ifBlank { "Creator" },
+                                                        youtubeUrl = dlItem.youtubeUrl,
+                                                        youtubeVideoId = dlItem.youtubeVideoId,
+                                                        thumbnailUrl = dlItem.thumbnailUrl,
+                                                        title = dlItem.title,
+                                                        category = "Downloads",
+                                                        durationText = dlItem.durationText,
+                                                    )
+                                                } else null
+                                            if (matched != null) {
+                                                openVideoPlayer(matched, false)
+                                            } else if (dlItem.youtubeUrl.isNotBlank()) {
+                                                openUrlDirectlyInApp(dlItem.youtubeUrl)
+                                            }
+                                        },
+                                        onOpenSponsoredAd = openNextSponsoredAd,
+                                    )
                                 }
 
                                 MainTab.YOU -> {
@@ -1814,7 +1835,7 @@ private fun StreamTubeAuthenticatedShell(
                                                 ChannelProfile(
                                                     id = effectiveChannelOwnerId,
                                                     ownerId = effectiveChannelOwnerId,
-                                                    name = up.displayName.ifBlank { "StreamTube Creator" },
+                                                    name = up.displayName.ifBlank { "SnackLink Creator" },
                                                     handle = up.handle.ifBlank { "@creator" },
                                                     avatarUrl = up.photoUrl,
                                                     bio = up.bio,
@@ -1911,6 +1932,7 @@ private fun StreamTubeAuthenticatedShell(
                                             currentTab = MainTab.PUBLISH
                                         },
                                         onOpenSponsoredAd = openNextSponsoredAd,
+                                        onOpenSettings = { secondaryDestination = SecondaryDestination.SETTINGS },
                                     )
                                 }
 
@@ -2283,30 +2305,7 @@ private fun StreamTubeAuthenticatedShell(
                         )
                     }
 
-                    // Dual-Call Live TV full-screen overlay layer (stateless, zero Firestore writes, no TV downloads)
-                    activeTvChannel?.let { currentTvChannel ->
-                        val combinedTvChannels = remember(customTvLinks, liveIptvChannels) {
-                            (customTvLinks + liveIptvChannels + TvChannelCatalog.CHANNELS).distinctBy { it.id }
-                        }
-                        LiveTvPlayerOverlay(
-                            channel = currentTvChannel,
-                            allChannels = combinedTvChannels,
-                            hasDataConnection = hasDataConnection,
-                            isOnline = isOnline,
-                            onSelectChannel = { nextChannel ->
-                                viewModel.openLiveTvChannel(nextChannel)
-                            },
-                            onRetryConnectivity = viewModel::refreshNetworkState,
-                            onClose = viewModel::closeLiveTvChannel,
-                            isAdOverlayVisible = activeAdUrl != null,
-                            onOpenSponsoredAd = openNextSponsoredAd,
-                            onTriggerLiveTvAd = triggerLiveTvAd,
-                            channelHealthMap = channelHealthMap,
-                            onChannelHealthUpdated = viewModel::markChannelHealth,
-                            onDeleteChannel = { ch -> viewModel.deleteTvChannel(ch.id) },
-                            initialStreamSlot = workingUrlSlotMap[currentTvChannel.id] ?: 0,
-                        )
-                    }
+                    // Legacy Live TV overlay removed; 4th tab opens Downloads Folder directly.
 
                     Column(
                         modifier = Modifier
@@ -2435,32 +2434,7 @@ private fun StreamTubeAuthenticatedShell(
         }
     }
 
-    if (showTvDirectoryDialog) {
-        TvChannelsFullDirectoryDialog(
-            iptvChannels = liveIptvChannels,
-            isLoadingPlaylist = isLoadingIptv,
-            playlistError = iptvError,
-            onRefreshPlaylist = { viewModel.refreshLiveIptvChannels(forceRefresh = true) },
-            customLinks = customTvLinks,
-            hasDataConnection = hasDataConnection,
-            isOnline = isOnline,
-            onWatchChannel = openLiveTvPlayer,
-            onAddCustomLinks = viewModel::addCustomTvLinks,
-            onRemoveCustomLink = viewModel::removeCustomTvLink,
-            onRetryConnectivity = viewModel::refreshNetworkState,
-            onDismiss = { showTvDirectoryDialog = false },
-            isAdOverlayVisible = activeAdUrl != null,
-            onOpenSponsoredAd = openNextSponsoredAd,
-            onTriggerLiveTvAd = triggerLiveTvAd,
-            channelHealthMap = channelHealthMap,
-            workingUrlSlotMap = workingUrlSlotMap,
-            isCheckingChannels = isCheckingChannels,
-            onCheckAllChannels = { viewModel.checkAllTvChannelsHealth(forceRecheck = true) },
-            onChannelHealthUpdated = viewModel::markChannelHealth,
-            onDeleteChannel = { ch -> viewModel.deleteTvChannel(ch.id) },
-            onOpenTutorial = { showTutorialDialog = true },
-        )
-    }
+    // Legacy TV directory dialog removed; 4th tab opens Downloads Folder directly.
 
     if (showTutorialDialog) {
         TutorialGuideDialog(
@@ -2496,6 +2470,122 @@ private fun StreamTubeAuthenticatedShell(
                     viewModel.setActiveChannel(linkedChannel.id)
                     currentTab = MainTab.YOU
                     secondaryDestination = SecondaryDestination.CHANNEL
+                }
+            },
+        )
+    }
+
+    if (showQuickPasteLinkDialog) {
+        var pastedInput by remember { mutableStateOf("") }
+        var pasteError by remember { mutableStateOf<String?>(null) }
+        val resolveValidUrl: () -> String? = {
+            val cleaned = SocialMediaLinkHelper.extractOrCleanUrl(pastedInput)
+            if (cleaned.isNotBlank() && SocialMediaLinkHelper.isValidHttpUrl(cleaned)) {
+                cleaned
+            } else {
+                pasteError = "Please paste a valid YouTube, Shorts, TikTok, Instagram, Facebook, X, or MP4 link."
+                null
+            }
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showQuickPasteLinkDialog = false },
+            containerColor = com.example.ui.theme.YtSurface,
+            titleContentColor = com.example.ui.theme.YtTextPrimary,
+            textContentColor = com.example.ui.theme.YtTextSecondary,
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Paste Video Link",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    color = com.example.ui.theme.YtTextPrimary,
+                )
+            },
+            text = {
+                Column {
+                    androidx.compose.material3.Text(
+                        text = "Supports YouTube, Shorts, TikTok, Instagram, Facebook, X & direct MP4 links.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = com.example.ui.theme.YtTextSecondary,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = pastedInput,
+                        onValueChange = {
+                            pastedInput = it
+                            pasteError = null
+                        },
+                        singleLine = true,
+                        label = { androidx.compose.material3.Text("Video URL") },
+                        placeholder = { androidx.compose.material3.Text("https://...") },
+                        isError = pasteError != null,
+                        supportingText = pasteError?.let { msg ->
+                            { androidx.compose.material3.Text(msg) }
+                        },
+                        trailingIcon = {
+                            androidx.compose.material3.IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    val clipText = cm?.primaryClip
+                                        ?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)
+                                        ?.coerceToText(context)
+                                        ?.toString()
+                                        ?.trim()
+                                        .orEmpty()
+                                    if (clipText.isNotEmpty()) {
+                                        pastedInput = clipText
+                                        pasteError = null
+                                    } else {
+                                        pasteError = "Clipboard is empty."
+                                    }
+                                },
+                                modifier = Modifier.testTag("quick_paste_clipboard_button"),
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Filled.ContentPaste,
+                                    contentDescription = "Paste from clipboard",
+                                    tint = com.example.ui.theme.YtTextPrimary,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_paste_link_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            val validUrl = resolveValidUrl() ?: return@OutlinedButton
+                            showQuickPasteLinkDialog = false
+                            openUrlDirectlyInApp(validUrl)
+                        },
+                        modifier = Modifier.testTag("quick_paste_watch_button"),
+                    ) {
+                        androidx.compose.material3.Text("Watch")
+                    }
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            val validUrl = resolveValidUrl() ?: return@Button
+                            showQuickPasteLinkDialog = false
+                            openQuickDownloader(validUrl)
+                        },
+                        modifier = Modifier.testTag("quick_paste_download_button"),
+                    ) {
+                        androidx.compose.material3.Text("Download MP4")
+                    }
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showQuickPasteLinkDialog = false },
+                    modifier = Modifier.testTag("quick_paste_cancel_button"),
+                ) {
+                    androidx.compose.material3.Text("Cancel")
                 }
             },
         )

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -54,6 +55,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -657,7 +659,9 @@ fun YouTubeWebPlayer(
     }
 
     Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
+            .clipToBounds()
             .background(Color.Black),
     ) {
         val activeFallbackStream = inAppStreamFallback
@@ -943,6 +947,7 @@ fun YouTubeWebPlayer(
                                         FrameLayout.LayoutParams(
                                             FrameLayout.LayoutParams.MATCH_PARENT,
                                             FrameLayout.LayoutParams.MATCH_PARENT,
+                                            Gravity.CENTER,
                                         ),
                                     )
                                     latestFullscreenChanged.value?.invoke(true)
@@ -1080,7 +1085,14 @@ fun YouTubeWebPlayer(
                     webViewRef = wv
                     frameRef = container
                     if (wv != null) {
-                        container.addView(wv)
+                        container.addView(
+                            wv,
+                            FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                Gravity.CENTER,
+                            ),
+                        )
                     }
                     container
                 },
@@ -1330,6 +1342,7 @@ fun OfflineVideoPlayer(
 
     Box(
         modifier = modifier
+            .clipToBounds()
             .background(Color.Black)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -1404,7 +1417,14 @@ fun OfflineVideoPlayer(
                     onDragDelta = { delta -> latestSwipeDelta.value?.invoke(delta) }
                     onDragEnd = { vy -> latestSwipeEnd.value?.invoke(vy) }
                     onDragCancel = { latestSwipeCancel.value?.invoke() }
-                    addView(videoView)
+                    addView(
+                        videoView,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            Gravity.CENTER,
+                        ),
+                    )
                 }
             },
             update = { frame ->
@@ -1773,6 +1793,32 @@ internal fun buildDirectEmbedControllerJs(preloadOnly: Boolean): String {
           function getVid() {
             return document.querySelector('video');
           }
+          function enforceCenteredPlayerLayout() {
+            try {
+              var styleId = 'st-center-player-style';
+              if (!document.getElementById(styleId)) {
+                var st = document.createElement('style');
+                st.id = styleId;
+                st.textContent =
+                  '*, *::before, *::after { box-sizing: border-box !important; } ' +
+                  'html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; height: 100% !important; overflow: hidden !important; overflow-x: hidden !important; background: #000 !important; display: flex !important; align-items: center !important; justify-content: center !important; } ' +
+                  '#player, #movie_player, .html5-video-container { width: 100% !important; max-width: 100% !important; height: 100% !important; margin: 0 auto !important; padding: 0 !important; float: none !important; left: 0 !important; right: 0 !important; top: 0 !important; overflow: hidden !important; background: #000 !important; display: flex !important; align-items: center !important; justify-content: center !important; } ' +
+                  'video, iframe { display: block !important; width: 100% !important; max-width: 100% !important; height: 100% !important; margin: 0 auto !important; left: 0 !important; right: 0 !important; top: 0 !important; float: none !important; object-fit: cover !important; object-position: center center !important; transform: none !important; } ' +
+                  'video[data-st-portrait="true"] { object-fit: contain !important; }';
+                (document.head || document.documentElement).appendChild(st);
+              }
+              var v = getVid();
+              if (v) {
+                var isPortrait = v.videoHeight > 0 && v.videoWidth > 0 && v.videoHeight > v.videoWidth;
+                if (isPortrait) {
+                  v.setAttribute('data-st-portrait', 'true');
+                } else {
+                  v.removeAttribute('data-st-portrait');
+                }
+              }
+            } catch (e) {}
+          }
+          enforceCenteredPlayerLayout();
           function ensurePlayingIfActive() {
             if (window.__stPreloadOnly) return;
             try {
@@ -1915,8 +1961,9 @@ internal fun buildDirectEmbedControllerJs(preloadOnly: Boolean): String {
               var v = getVid();
               if (!v || v.__stEventsBound) return;
               v.__stEventsBound = true;
-              ['playing', 'loadeddata', 'canplay'].forEach(function(evt) {
+              ['playing', 'loadeddata', 'loadedmetadata', 'canplay', 'resize'].forEach(function(evt) {
                 v.addEventListener(evt, function() {
+                  enforceCenteredPlayerLayout();
                   if (!window.__stPreloadOnly) {
                     window.reportState(!v.paused, !!v.ended);
                   }
@@ -1926,6 +1973,7 @@ internal fun buildDirectEmbedControllerJs(preloadOnly: Boolean): String {
           }
           bindVideoEvents();
           setInterval(function() {
+            enforceCenteredPlayerLayout();
             bindVideoEvents();
             if (window.__stPreloadOnly) return;
             var st = window.player.getPlayerState();

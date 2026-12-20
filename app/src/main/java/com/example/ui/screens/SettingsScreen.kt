@@ -670,15 +670,15 @@ fun SettingsScreen(
                 )
             }
 
-            // 4. Live TV, Offers & Performance (1GB / 2GB RAM Smooth Mode)
+            // 4. Downloads, Offers & Performance (1GB / 2GB RAM Smooth Mode)
             item(key = "settings_tv_ads_performance") {
                 HorizontalDivider(color = YtDivider, modifier = Modifier.padding(vertical = 8.dp))
-                SettingsSectionHeader("Live TV, Offers & RAM Performance")
+                SettingsSectionHeader("Downloads & RAM Performance")
                 if (onOpenLiveTv != null) {
                     SettingsItemRow(
-                        icon = Icons.Filled.LiveTv,
-                        title = "Live TV Hub & Custom Stream Links",
-                        subtitle = "Open Pakistan, India, USA channels & M3U links",
+                        icon = Icons.Filled.Download,
+                        title = "Downloads Folder",
+                        subtitle = "Open all downloaded videos & watch offline anytime",
                         onClick = onOpenLiveTv,
                     )
                 }
@@ -693,8 +693,8 @@ fun SettingsScreen(
                 if (onOpenTutorial != null) {
                     SettingsItemRow(
                         icon = Icons.AutoMirrored.Filled.HelpOutline,
-                        title = "App Tutorial & Live TV Guide",
-                        subtitle = "Learn Live TV stream lock, Live Ads & 4K downloads",
+                        title = "App Tutorial & Guide",
+                        subtitle = "Learn YouTube link channels, ads & fast downloads",
                         onClick = onOpenTutorial,
                         modifier = Modifier.testTag("settings_open_tutorial_row"),
                     )

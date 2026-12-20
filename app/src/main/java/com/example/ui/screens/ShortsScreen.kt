@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -159,16 +160,16 @@ fun ShortsScreen(
                 cachedShortPaths = cachedShortPaths,
             )
         } else {
-            val shorts = allVideos.filter { it.parsedType == VideoType.SHORT }
-            val candidates = (if (shorts.isNotEmpty()) shorts else allVideos).distinctBy { it.id }
-            com.example.data.model.CategoryRecommendationEngine.personalizeShortsFeed(
-                shorts = candidates,
-                categoryAffinities = categoryAffinities,
-                interestTokens = userInterestTokens,
-                watchedVideoIds = sessionWatchedSnapshot,
-                keepVideoIds = sessionKeepIds.toSet(),
-                diversifyTrending = true,
-            )
+            val uniqueAll = com.example.data.model.deduplicateVideosByCanonicalLink(allVideos)
+            val shorts = uniqueAll.filter { it.parsedType == VideoType.SHORT }
+            val otherVideos = uniqueAll.filter { it.parsedType != VideoType.SHORT }
+            val orderedShorts = (shorts.filter { it.id in sessionKeepIds } +
+                shorts.filterNot { it.id in sessionKeepIds || it.id in sessionWatchedSnapshot } +
+                shorts.filter { it.id in sessionWatchedSnapshot && it.id !in sessionKeepIds })
+            val orderedOthers = (otherVideos.filter { it.id in sessionKeepIds } +
+                otherVideos.filterNot { it.id in sessionKeepIds || it.id in sessionWatchedSnapshot } +
+                otherVideos.filter { it.id in sessionWatchedSnapshot && it.id !in sessionKeepIds })
+            com.example.data.model.deduplicateVideosByCanonicalLink(orderedShorts + orderedOthers)
         }
     }
 
@@ -283,27 +284,29 @@ fun ShortsScreen(
     val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { shortsList.size })
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
-        snapPositionalThreshold = 0.24f,
+        snapPositionalThreshold = 0.20f,
         snapAnimationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 175f,
+            stiffness = 220f,
         ),
     )
 
     val context = LocalContext.current
     val isLowRamDevice = remember(context) { com.example.DevicePerformanceTier.isLowRamDevice(context) }
+    val posterWidthPx = if (isLowRamDevice) 480 else 540
+    val posterHeightPx = if (isLowRamDevice) 854 else 960
     LaunchedEffect(pagerState.currentPage, shortsList, isViewportActive, isOnline) {
         if (!isViewportActive || !isOnline || shortsList.isEmpty()) return@LaunchedEffect
-        delay(250L)
+        delay(180L)
         val loader = context.imageLoader
         val nextIdx = pagerState.currentPage + 1
         if (nextIdx <= shortsList.lastIndex) {
             val url = shortsList[nextIdx].thumbnailUrl
             if (url.isNotBlank()) {
-                loader.enqueue(buildOptimizedImageRequest(context, url, 540, 960))
+                loader.enqueue(buildOptimizedImageRequest(context, url, posterWidthPx, posterHeightPx))
             }
         }
-        val aheadSlice = shortsList.drop(pagerState.currentPage).take(OfflineDownloadManager.MAX_SHORTS_PRECACHE)
+        val aheadSlice = shortsList.drop(pagerState.currentPage).take(if (isLowRamDevice) 3 else 5)
         onPrefetchUpcomingShorts?.invoke(aheadSlice)
     }
 
@@ -320,12 +323,12 @@ fun ShortsScreen(
     var settledShortId by remember { mutableStateOf<String?>(null) }
     val reportedBriefAdShorts = remember { HashSet<String>() }
 
-    // Settle in 40ms after scroll stops so Shorts start playing almost instantaneously
+    // Settle fast (30ms) after scroll stops so Shorts start playing smoothly & immediately
     LaunchedEffect(pagerState.isScrollInProgress, currentShort?.id, isViewportActive) {
         if (!isViewportActive || pagerState.isScrollInProgress || currentShort == null) {
             settledShortId = null
         } else {
-            delay(40L)
+            delay(30L)
             settledShortId = currentShort.id
         }
     }
@@ -410,7 +413,12 @@ fun ShortsScreen(
 
         var reportedDurationForShort by remember(shortVideo.id) { mutableStateOf(false) }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
+        ) {
             if (isCurrentSettled || isPreloadNextSlot) {
                 when {
                     downloadedItem?.hasLocalVideoFile == true &&
@@ -486,8 +494,8 @@ fun ShortsScreen(
                 // Crisp GPU-cached thumbnail poster stays visible one-by-one during swipe
                 val posterRequest = rememberOptimizedImageRequest(
                     data = shortVideo.thumbnailUrl,
-                    widthPx = 540,
-                    heightPx = 960,
+                    widthPx = posterWidthPx,
+                    heightPx = posterHeightPx,
                 )
                 AsyncImage(
                     model = posterRequest,
@@ -547,24 +555,12 @@ fun ShortsScreen(
                     .background(SHORTS_BOTTOM_SCRIM),
             )
 
-            // Top right All Downloads Folder, Search & More menu
+            // Top right Search & More menu (Downloads lives cleanly on the bottom folder tab)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 8.dp),
             ) {
-                if (onOpenDownloadsFolderClick != null) {
-                    IconButton(
-                        onClick = onOpenDownloadsFolderClick,
-                        modifier = Modifier.testTag("shorts_all_downloads_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.FolderOpen,
-                            contentDescription = "All Downloads Folder",
-                            tint = Color.White,
-                        )
-                    }
-                }
                 IconButton(onClick = onSearchClick) {
                     Icon(Icons.Filled.Search, contentDescription = "Search", tint = Color.White)
                 }

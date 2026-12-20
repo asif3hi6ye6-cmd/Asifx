@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -58,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -576,9 +578,12 @@ fun VideoPlayerScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             .onSizeChanged { containerHeightPx = it.height.toFloat() },
     ) {
-        val normalStageHeightDp = (maxWidth * (9f / 16f)).coerceAtMost(maxHeight * 0.44f)
+        val normalStageMaxHeightDp = maxHeight * 0.44f
+        val normalStageMaxWidthDp = normalStageMaxHeightDp * (16f / 9f)
+        val normalStageHeightDp = (maxWidth * (9f / 16f)).coerceAtMost(normalStageMaxHeightDp)
         if (!isMinimized) {
             Box(
                 modifier = Modifier
@@ -593,8 +598,10 @@ fun VideoPlayerScreen(
                     },
             )
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxSize()
+                    .clipToBounds()
                     .offset { IntOffset(0, totalOffsetY) }
                     .graphicsLayer {
                         val s = 1f - (dragFraction * 0.045f)
@@ -1321,9 +1328,10 @@ fun VideoPlayerScreen(
                 }
                 else -> {
                     Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(normalStageHeightDp)
+                        .widthIn(max = normalStageMaxWidthDp)
+                        .aspectRatio(16f / 9f)
                         .offset { IntOffset(0, totalOffsetY) }
                         .graphicsLayer {
                             val s = 1f - (dragFraction * 0.045f)
@@ -1331,12 +1339,12 @@ fun VideoPlayerScreen(
                             scaleY = s
                             transformOrigin = TransformOrigin(0.5f, 0f)
                             alpha = 1f - (dragFraction * 0.16f)
-                            if (dragFraction > 0.01f) {
-                                clip = true
-                                shape = RoundedCornerShape(cornerDp)
-                            }
+                            clip = true
+                            shape = RoundedCornerShape(if (dragFraction > 0.01f) cornerDp else 12.dp)
                         }
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black)
+                        .clipToBounds()
                         .zIndex(2f)
                         .pointerInput(video.id, isFullscreen, isCurrentAudioMode) {
                             val vt = VelocityTracker()
@@ -1358,6 +1366,7 @@ fun VideoPlayerScreen(
             },
         ) {
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = if (showMiniLiveStage) {
                     Modifier
                         .requiredSize(width = 240.dp, height = 135.dp)
@@ -1367,7 +1376,9 @@ fun VideoPlayerScreen(
                             transformOrigin = TransformOrigin(0f, 0f)
                         }
                 } else {
-                    Modifier.fillMaxSize()
+                    Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
                 },
             ) {
                 when {

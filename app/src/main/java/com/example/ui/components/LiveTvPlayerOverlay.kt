@@ -75,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -1221,6 +1223,71 @@ fun LiveTvPlayerOverlay(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun TvTwoColumnChannelCard(
+    channel: TvChannelItem,
+    hasDataConnection: Boolean,
+    onWatchClick: () -> Unit,
+    streamHealth: ChannelStreamHealth = ChannelStreamHealth.UNKNOWN,
+    @Suppress("UNUSED_PARAMETER") isThreeColumn: Boolean = false,
+    loadLogo: Boolean = true,
+    onLogoSettled: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onWatchClick,
+        color = YtSurface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .border(
+                width = 1.dp,
+                color = if (streamHealth == ChannelStreamHealth.LIVE && hasDataConnection) EarningsGreenBright.copy(alpha = 0.6f) else YtSurfaceVariant,
+                shape = RoundedCornerShape(10.dp),
+            ),
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(channel.accentHex)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loadLogo && channel.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = channel.logoUrl,
+                        contentDescription = channel.name,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { onLogoSettled?.invoke() },
+                        onError = { onLogoSettled?.invoke() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = channel.shortTag.take(3).ifBlank { "TV" },
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Text(
+                text = channel.name,
+                color = YtTextPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -284,6 +284,18 @@ fun onGoogleSignInClicked(
                 customDisplayName = customDisplayName,
                 customHandle = customHandle,
             )
+        } catch (e: androidx.credentials.exceptions.GetCredentialException) {
+            Log.w("Auth", "Credential Manager unavailable (${e.javaClass.simpleName}); opening fresh Gmail chooser", e)
+            onOAuthProviderSignInClicked(
+                context = context,
+                provider = AuthProviderChoice.GMAIL_WEB,
+                onAuthSuccess = onAuthSuccess,
+                onAuthError = onAuthError,
+                scope = scope,
+                onAuthCancelled = onAuthCancelled,
+                customDisplayName = customDisplayName,
+                customHandle = customHandle,
+            )
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(mapAuthErrorMessage(AuthProviderChoice.GOOGLE, e))

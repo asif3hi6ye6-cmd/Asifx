@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -129,6 +130,7 @@ fun PublishLinkScreen(
     onOpenInAppVideoUrl: ((String) -> Unit)? = null,
     @Suppress("UNUSED_PARAMETER") savedDefaultCreatorAdUrl: String = "",
     @Suppress("UNUSED_PARAMETER") savedDefaultCreatorAdTitle: String = "",
+    existingVideoKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     BackHandler(enabled = !isPublishing, onBack = onClose)
@@ -386,34 +388,6 @@ fun PublishLinkScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (onOpenTvChannels != null) {
-                        Surface(
-                            onClick = onOpenTvChannels,
-                            color = YtRed.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .border(1.dp, YtRed.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                                .testTag("publish_live_tv_button"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                com.example.ui.components.LiveTvBrandIcon(
-                                    selected = true,
-                                    size = 15.dp,
-                                )
-                                Text(
-                                    text = "Live TV",
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-
                     Surface(
                         color = YtSurfaceVariant,
                         shape = RoundedCornerShape(14.dp),
@@ -673,7 +647,7 @@ fun PublishLinkScreen(
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = YtTextPrimary)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Play Link in StreamTube", color = YtTextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Play Link in SnackLink", color = YtTextPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Button(
@@ -1110,7 +1084,7 @@ fun PublishLinkScreen(
                                     }
                                 }
 
-                                // Visible Category Picker (matches Music, Movies, Gaming, Dramas, etc. immediately)
+                                // Public Category Picker (Music, Movies, Dramas, Gaming, Comedy, etc.)
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
                                         text = "Category • $category",
@@ -1262,10 +1236,36 @@ fun PublishLinkScreen(
                                 }
                             }
 
+                            val candidateLinkForDupCheck = resolvedCanonicalUrl
+                                .ifBlank { cleanActiveHttpUrl.ifBlank { activeUrl } }
+                            val isDuplicateLink = remember(candidateLinkForDupCheck, existingVideoKeys) {
+                                candidateLinkForDupCheck.isNotBlank() &&
+                                    existingVideoKeys.isNotEmpty() &&
+                                    SocialMediaLinkHelper.canonicalUniqueVideoKey(candidateLinkForDupCheck) in existingVideoKeys
+                            }
+                            if (isDuplicateLink) {
+                                Surface(
+                                    color = Color(0xFF3A280A),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, Color(0xFFFFB300).copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                        .testTag("publish_duplicate_warning_banner"),
+                                ) {
+                                    Text(
+                                        text = "Duplicate link blocked: This video link is already added. Only 1 link per video is allowed.",
+                                        color = Color(0xFFFFE082),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+
                             Button(
                                 onClick = {
                                     onPublishVideo(
-                                        resolvedCanonicalUrl.ifBlank { cleanActiveHttpUrl.ifBlank { activeUrl } },
+                                        candidateLinkForDupCheck,
                                         title,
                                         description,
                                         category,
@@ -1276,7 +1276,7 @@ fun PublishLinkScreen(
                                         "",
                                     )
                                 },
-                                enabled = (effectiveParsedLink != null ||
+                                enabled = !isDuplicateLink && (effectiveParsedLink != null ||
                                     YouTubeLinkParser.looksLikeYouTubeUrl(activeUrl) ||
                                     isValidGeneralHttp) && !isPublishing,
                                 colors = ButtonDefaults.buttonColors(

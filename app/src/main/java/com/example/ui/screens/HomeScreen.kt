@@ -162,6 +162,7 @@ fun HomeScreen(
     canLoadMoreVideos: Boolean = false,
     onLoadMoreVideos: (() -> Unit)? = null,
     onOpenTutorial: (() -> Unit)? = null,
+    onPasteLinkClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val likedIds = remember(libraryEntries) {
@@ -190,11 +191,12 @@ fun HomeScreen(
             onSearchClick = onSearchClick,
             activeDownloadsCount = activeDownloadsCount,
             onDownloadsClick = onDownloadsFolderClick,
+            onPasteLinkClick = onPasteLinkClick,
         )
 
         val fastFling = rememberFastSmoothFlingBehavior()
 
-        // Category Filter Chips Row with Explore compass icon (exact Screenshot 1)
+        // Public Category Filter Bar (Songs/Music, Movies, Dramas, Gaming, Comedy, etc. — no duplicate Downloads chip)
         LazyRow(
             flingBehavior = fastFling,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -206,6 +208,7 @@ fun HomeScreen(
                     onClick = { onSelectCategory("All") },
                     color = YtSurfaceVariant,
                     shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("category_explore_chip"),
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -213,39 +216,10 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Explore,
-                            contentDescription = "Explore",
+                            contentDescription = "All Categories",
                             tint = YtTextPrimary,
                             modifier = Modifier.size(18.dp),
                         )
-                    }
-                }
-            }
-            if (onOpenTvChannels != null) {
-                item(key = "live_tv_shortcut_chip", contentType = "live_tv_chip") {
-                    Surface(
-                        onClick = onOpenTvChannels,
-                        color = YtRed.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .border(1.dp, YtRed.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                            .testTag("home_live_tv_chip"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            com.example.ui.components.LiveTvBrandIcon(
-                                selected = true,
-                                size = 16.dp,
-                            )
-                            Text(
-                                text = "Live TV",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
                     }
                 }
             }
@@ -323,17 +297,13 @@ fun HomeScreen(
             is UiState.Success -> {
                 val allVideos = videosState.data
                 val feedSlices by androidx.compose.runtime.produceState(
-                    initialValue = Triple(
-                        allVideos.distinctBy { it.id },
-                        emptyList<VideoPost>(),
-                        emptyList<VideoPost>(),
-                    ),
+                    initialValue = null as Triple<List<VideoPost>, List<VideoPost>, List<VideoPost>>?,
                     key1 = allVideos,
                     key2 = selectedCategory,
                     key3 = Triple(recentCategoryAffinities, userInterestTokens, watchedVideoIds),
                 ) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        val unique = allVideos.distinctBy { it.id }
+                        val unique = com.example.data.model.deduplicateVideosByCanonicalLink(allVideos)
                         val filtered = CategoryRecommendationEngine.filterAndPersonalizeHomeFeed(
                             allVideos = unique,
                             selectedCategory = selectedCategory,
@@ -363,9 +333,14 @@ fun HomeScreen(
                         Triple(unique, regular, shorts)
                     }
                 }
-                val uniqueVideos = feedSlices.first
-                val regularVideos = feedSlices.second
-                val shortsVideos = feedSlices.third
+                val resolvedSlices = feedSlices
+                if (resolvedSlices == null) {
+                    YouTubeLoadingFeedSkeleton(modifier = Modifier.fillMaxSize())
+                    return
+                }
+                val uniqueVideos = resolvedSlices.first
+                val regularVideos = resolvedSlices.second
+                val shortsVideos = resolvedSlices.third
 
                 if (uniqueVideos.isEmpty()) {
                     if (!isOnline) {
@@ -386,12 +361,8 @@ fun HomeScreen(
                         regularVideos.take(visibleBatchCount)
                     }
                     val hasMoreBufferedRegular = regularVideos.size > displayedRegularVideos.size
-                    val dominantInterestCategory = remember(recentCategoryAffinities) {
-                        recentCategoryAffinities.maxByOrNull { it.value }?.key
-                    }
-                    val hasInterestBanner = selectedCategory.equals("All", ignoreCase = true) && dominantInterestCategory != null
-                    val homeHeaderCount = (if (hasInterestBanner) 1 else 0) +
-                        (if (shortsVideos.isNotEmpty()) 1 else 0) +
+                    val hasInterestBanner = false
+                    val homeHeaderCount = (if (shortsVideos.isNotEmpty()) 1 else 0) +
                         (if (displayedRegularVideos.size >= 3) 1 else 0)
 
                     LaunchedEffect(regularVideos.size, visibleBatchCount, canLoadMoreVideos, isOnline) {
@@ -462,46 +433,6 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 96.dp),
                         ) {
-                            if (hasInterestBanner && dominantInterestCategory != null) {
-                                item(key = "personalized_interest_banner", contentType = "interest_banner") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Surface(
-                                            color = EarningsGreenBright.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.border(
-                                                width = 1.dp,
-                                                color = EarningsGreenBright.copy(alpha = 0.4f),
-                                                shape = RoundedCornerShape(10.dp),
-                                            ),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.AutoAwesome,
-                                                    contentDescription = null,
-                                                    tint = EarningsGreenBright,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                                Text(
-                                                    text = "Recommended For You • $dominantInterestCategory",
-                                                    color = EarningsGreenBright,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                             if (twoColumns) {
                                 items(
                                     items = topRows,
@@ -906,7 +837,7 @@ fun QuickVideoLinkDownloaderBar(
         val validUrl = resolveValidatedLink() ?: return
         focusManager.clearFocus()
         val platform = SocialMediaLinkHelper.detectPlatformLabel(validUrl)
-        inlineStatus = "Playing $platform link inside StreamTube..."
+        inlineStatus = "Playing $platform link inside SnackLink..."
         watchCb(validUrl)
     }
 
@@ -1084,6 +1015,13 @@ fun QuickVideoLinkDownloaderBar(
                     }
                 }
             }
+            Text(
+                text = "Works with YouTube, Shorts, TikTok, Instagram, Facebook, X & direct MP4 links — paste or Share from any app.",
+                color = YtTextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
 
             if (onWatchUrl != null) {
                 Row(
@@ -1105,7 +1043,7 @@ fun QuickVideoLinkDownloaderBar(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Play in StreamTube",
+                            contentDescription = "Play in SnackLink",
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1587,7 +1525,7 @@ private fun EmptyFeedPrompt(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Paste any YouTube Video or Shorts link to publish and play directly inside StreamTube.",
+            text = "Paste any YouTube Video or Shorts link to publish and play directly inside SnackLink.",
             color = YtTextSecondary,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -1662,7 +1600,7 @@ private fun OfflineHomeLockedDashboard(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Check your connection. Turn on working mobile data or Wi-Fi to browse online videos & Live TV, or open saved Downloads below.",
+                        text = "Check your connection. Turn on working mobile data or Wi-Fi to browse online videos, or open your saved Downloads below.",
                         color = YtTextSecondary,
                         fontSize = 12.5.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1696,12 +1634,14 @@ private fun OfflineHomeLockedDashboard(
                                     .heightIn(min = 48.dp)
                                     .testTag("offline_home_livetv_button"),
                             ) {
-                                com.example.ui.components.LiveTvBrandIcon(
-                                    selected = true,
-                                    size = 16.dp,
+                                Icon(
+                                    imageVector = Icons.Filled.FolderOpen,
+                                    contentDescription = "Downloads",
+                                    tint = EarningsGreenBright,
+                                    modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Live TV", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Downloads", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

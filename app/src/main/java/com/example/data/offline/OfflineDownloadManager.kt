@@ -1421,12 +1421,13 @@ class OfflineDownloadManager(context: Context) {
         if (isRobolectricEnvironment()) return isNetworkAvailable(requireValidated = false)
         if (!isNetworkAvailable(requireValidated = false)) return false
         if (_isOnlineFlow.value) return true
-        return if (isNetworkAvailable(requireValidated = true)) {
+        if (isNetworkAvailable(requireValidated = true)) {
             _isOnlineFlow.value = true
-            true
-        } else {
-            false
+            return true
         }
+        // Fallback: if Android reports an active unsuspended internet transport (e.g., mobile data/VPN/emulator),
+        // let downloads attempt real HTTP instead of dead-ending on a delayed VALIDATED flag.
+        return isNetworkAvailable(requireValidated = false)
     }
 
     fun isNetworkAvailable(requireValidated: Boolean = false): Boolean {

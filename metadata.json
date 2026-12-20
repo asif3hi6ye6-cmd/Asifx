@@ -1,6 +1,6 @@
 {
-  "name": "StreamTube",
-  "description": "YouTube-style video & Shorts platform with YouTube link publishing, embedded playback, Star tips, and creator earnings (PKR 20 per 1,000 views) with JazzCash, NayaPay, SadaPay, and card payouts.",
+  "name": "SnackLink",
+  "description": "Fast, lightweight video & Shorts platform with YouTube link channels, embedded playback, offline downloads folder, Star tips, and creator earnings.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

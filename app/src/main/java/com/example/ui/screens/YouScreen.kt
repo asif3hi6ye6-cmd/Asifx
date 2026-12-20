@@ -108,8 +108,8 @@ fun YouScreen(
     modifier: Modifier = Modifier,
 ) {
     val displayName = userProfile?.displayName?.ifBlank {
-        if (isSignedIn) "StreamTube Creator" else "StreamTube Guest"
-    } ?: if (isSignedIn) "StreamTube Creator" else "StreamTube Guest"
+        if (isSignedIn) "SnackLink Creator" else "SnackLink Guest"
+    } ?: if (isSignedIn) "SnackLink Creator" else "SnackLink Guest"
     val handle = userProfile?.handle?.ifBlank {
         if (isSignedIn) "@creator" else "@guest"
     } ?: if (isSignedIn) "@creator" else "@guest"

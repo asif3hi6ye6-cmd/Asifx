@@ -77,6 +77,11 @@ object DevicePerformanceTier {
     const val LOW_RAM_THRESHOLD_BYTES = 2_400_000_000L
     const val ULTRA_LOW_RAM_THRESHOLD_BYTES = 1_350_000_000L
     const val VIDEO_BATCH_PAGE_SIZE = 5
+    const val APP_MAX_RAM_BUDGET_BYTES = 500L * 1024L * 1024L
+    const val APP_SOFT_RAM_TRIM_BYTES = 400L * 1024L * 1024L
+
+    fun shouldTrimForRamBudget(usedRamBytes: Long): Boolean =
+        usedRamBytes >= APP_SOFT_RAM_TRIM_BYTES
 
     @Volatile
     private var cachedIsLowRam: Boolean? = null
@@ -221,6 +226,18 @@ class StreamTubeApplication : Application(), ImageLoaderFactory {
         cleanupTemporaryCachesAsync()
     }
 
+    fun enforceRamBudgetIfNeeded() {
+        runCatching {
+            val runtime = Runtime.getRuntime()
+            val javaUsed = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+            val nativeUsed = android.os.Debug.getNativeHeapAllocatedSize().coerceAtLeast(0L)
+            val totalUsed = javaUsed + nativeUsed
+            if (DevicePerformanceTier.shouldTrimForRamBudget(totalUsed)) {
+                clearRuntimeCaches()
+            }
+        }
+    }
+
     fun cleanupTemporaryCachesAsync() {
         if (!cleanupRunning.compareAndSet(false, true)) return
         maintenanceScope.launch {
@@ -283,16 +300,18 @@ class StreamTubeApplication : Application(), ImageLoaderFactory {
         installBackgroundCrashShield()
         configureFirestoreCache()
         DeviceIdProvider.warmCacheAsync(this)
+        com.example.data.network.YouTubeMetadataFetcher.initPersistentCache(this)
         // Start background pre-loading & continuous rotation of configured ads immediately on IO
         AdPreloadManager.start(this)
         // Trigger lightweight non-blocking initialization; disk/network registration runs asynchronously on Dispatchers.IO.
         offlineDownloadManager
-        // Periodic automatic temporary cache cleanup & memory guard
+        // Periodic automatic temporary cache cleanup & 500 MB RAM budget guard
         maintenanceScope.launch {
             delay(4_500L)
             while (isActive) {
+                enforceRamBudgetIfNeeded()
                 cleanupTemporaryCachesAsync()
-                delay(8L * 60L * 1000L)
+                delay(4L * 60L * 1000L)
             }
         }
     }
