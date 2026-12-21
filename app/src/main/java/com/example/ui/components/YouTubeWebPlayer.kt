@@ -930,6 +930,19 @@ fun YouTubeWebPlayer(
                                                 handleInAppNavigationUrl(url, isMainFrame = true)
                                                 runCatching { destroy() }
                                             }
+
+                                            override fun onRenderProcessGone(
+                                                v: WebView?,
+                                                detail: android.webkit.RenderProcessGoneDetail?,
+                                            ): Boolean {
+                                                runCatching {
+                                                    v?.stopLoading()
+                                                    (v?.parent as? ViewGroup)?.removeView(v)
+                                                    v?.removeAllViews()
+                                                    v?.destroy()
+                                                }
+                                                return true
+                                            }
                                         }
                                     }
                                 }.getOrNull() ?: return false

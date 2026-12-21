@@ -683,6 +683,19 @@ private fun routeAdPopupWindowInSameWebView(
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     forwardUrl(url)
                 }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?,
+                ): Boolean {
+                    runCatching {
+                        view?.stopLoading()
+                        (view?.parent as? ViewGroup)?.removeView(view)
+                        view?.removeAllViews()
+                        view?.destroy()
+                    }
+                    return true
+                }
             }
         }
     }.getOrNull() ?: return false
@@ -825,8 +838,22 @@ object AdWebViewWarmPool {
                     userAgentString = defaultUa.replace("; wv)", ")")
                 }
             }
+            webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?,
+                ): Boolean {
+                    runCatching {
+                        view?.stopLoading()
+                        (view?.parent as? ViewGroup)?.removeView(view)
+                        view?.removeAllViews()
+                        view?.destroy()
+                    }
+                    return true
+                }
+            }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, false) }
+                runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true) }
             }
             isSoundEffectsEnabled = false
             applyAdWebViewMuteState(this, true)
@@ -2263,7 +2290,7 @@ internal fun CompactLiveAdWebPreview(
                         )
                         setBackgroundColor(android.graphics.Color.parseColor("#0E1118"))
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                            runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, false) }
+                            runCatching { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true) }
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

@@ -830,6 +830,23 @@ fun WebsiteDownloaderDialog(
                                         }
                                         mainHandler.postDelayed({ scanDomForMedia(view, showHintIfEmpty = false) }, 1400L)
                                     }
+
+                                    override fun onRenderProcessGone(
+                                        view: WebView?,
+                                        detail: android.webkit.RenderProcessGoneDetail?,
+                                    ): Boolean {
+                                        runCatching {
+                                            view?.stopLoading()
+                                            (view?.parent as? android.view.ViewGroup)?.removeView(view)
+                                            view?.removeAllViews()
+                                            view?.destroy()
+                                        }
+                                        mainHandler.post {
+                                            webViewRef = null
+                                            captureStatusNote = "Embedded browser restarted due to low memory. Tap a downloader site to retry."
+                                        }
+                                        return true
+                                    }
                                 }
                                 webViewRef = this
                                 loadUrl(activeWebsiteUrl)
